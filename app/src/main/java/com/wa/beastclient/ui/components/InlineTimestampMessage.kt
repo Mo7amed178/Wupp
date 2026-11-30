@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -155,6 +157,9 @@ fun InlineTimestampMessage(
                         color = colors.textPrimary,
                         fontSize = (15.5f * fontScale).sp,
                         lineHeight = (20.5f * fontScale).sp,
+                        // Match the composer: pick LTR/RTL from the message's own first
+                        // strong character so RTL text keeps the order it was typed in.
+                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                         onTextLayout = { lastLayout = it }
                     )
                     MessageMetaCluster(

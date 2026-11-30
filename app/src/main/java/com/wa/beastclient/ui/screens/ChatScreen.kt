@@ -229,6 +229,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -3816,7 +3817,10 @@ fun ChatScreen(
                                                     textStyle = TextStyle(
                                                         color = colors.textPrimary,
                                                         fontSize = 16.sp,
-                                                        lineHeight = 20.5.sp
+                                                        lineHeight = 20.5.sp,
+                                                        // Pick LTR/RTL from the first strong character so
+                                                        // Arabic, Hebrew, Persian, Urdu, etc. type right-to-left.
+                                                        textDirection = TextDirection.Content
                                                     ),
                                                     cursorBrush = SolidColor(colors.brightGreen),
                                                     maxLines = 6,
