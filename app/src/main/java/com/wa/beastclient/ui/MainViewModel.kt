@@ -71,6 +71,8 @@ import com.wa.beastclient.ui.theme.LocaleHelper
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -397,11 +399,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .flatMapLatest { it.observeCallLogs() }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
+    /** File path → SHA-256 of its bytes, so each sticker file is hashed only once. */
+    private val stickerFileHashCache = ConcurrentHashMap<String, String>()
+
     val recentStickers: StateFlow<List<MessageEntity>> = activeDaoFlow
         .flatMapLatest { it.observeRecentStickers() }
         .map { list ->
             list.filter { !it.localMediaPath.isNullOrBlank() && File(it.localMediaPath).exists() }
+                // Every send stores its own copy of the sticker and no hash is saved for it,
+                // so the same sticker sent several times showed up several times. Compare the
+                // files' bytes instead.
+                .distinctBy { msg ->
+                    val path = msg.localMediaPath.orEmpty()
+                    stickerFileHashCache.getOrPut(path) {
+                        runCatching { EagerMediaVault.computeSha256(File(path)) }.getOrDefault(path)
+                    }
+                }
         }
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     private val allLocalStickers: StateFlow<List<MessageEntity>> = activeDaoFlow

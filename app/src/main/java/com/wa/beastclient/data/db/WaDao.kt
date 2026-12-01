@@ -760,6 +760,7 @@ interface WaDao {
         """
         SELECT * FROM messages
         WHERE msg_type = 'STICKER'
+          AND is_from_me = 1
           AND local_media_path IS NOT NULL
           AND local_media_path != ''
         GROUP BY COALESCE(NULLIF(media_sha256, ''), local_media_path)

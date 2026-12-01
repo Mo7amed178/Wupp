@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 🛠️ Fixes
+- The emoji and sticker panel opens at your keyboard's height again instead of shrinking to a short strip, and Recent stickers now show only stickers you sent, each one once.
+
 ## [0.4.4-pre.1] - 2026-12-01
 
 ### ✨ Features

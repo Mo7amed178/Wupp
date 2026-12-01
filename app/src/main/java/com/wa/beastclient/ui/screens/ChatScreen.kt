@@ -55,7 +55,9 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -348,7 +350,8 @@ import com.wa.beastclient.ui.theme.WuppRadius
 @OptIn(
     ExperimentalMaterial3Api::class,
     ExperimentalFoundationApi::class,
-    ExperimentalMaterial3ExpressiveApi::class
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class
 )
 @Composable
 fun ChatScreen(
@@ -1032,7 +1035,12 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(imeExclusivePx) {
+    val imeTargetBottomPx = WindowInsets.imeAnimationTarget.getBottom(density)
+    LaunchedEffect(imeExclusivePx, imeTargetBottomPx) {
+        // Only remember the height once the keyboard has finished opening. While it opens or
+        // closes the inset changes every frame, and the closing frames used to overwrite the
+        // real height with a small one, so the emoji/sticker dock opened too short.
+        if (imeBottomPx != imeTargetBottomPx) return@LaunchedEffect
         val minImePx = with(density) { 120.dp.toPx() }
         if (imeExclusivePx > minImePx) {
             val measured = with(density) { imeExclusivePx.toDp().value }.coerceIn(220f, 420f)
