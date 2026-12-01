@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### ✨ Features
+- Links in chats and groups now show a preview card with the page title, description and image, and links you send get one too (you can remove it before sending).
+
 ## [0.4.3] - 2026-12-01
 
 ### ✨ Features
