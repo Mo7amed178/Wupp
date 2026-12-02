@@ -1532,3 +1532,31 @@ pub async fn set_contact_blocked(
             .map_err(|e| format!("unblock failed: {e}"))
     }
 }
+
+/// Group members as saved locally by the library (it keeps them to encrypt group messages).
+/// Reads only the local store and never asks the server, so it is safe to call per receipt.
+/// Returns "[]" when this group's members are not saved on this device.
+pub async fn get_cached_group_participants_json(runtime: &BridgeRuntime, group_jid_str: &str) -> String {
+    use whatsapp_rust::wacore::client::context::GroupRoutingInfo;
+    use whatsapp_rust::wacore::store::traits::ProtocolStore;
+
+    let Some(client) = runtime.client_arc() else {
+        return "[]".to_string();
+    };
+    let Ok(gjid) = parse_jid_flexible(group_jid_str) else {
+        return "[]".to_string();
+    };
+    let backend = client.persistence_manager().backend();
+    let Ok(Some(blob)) = backend.get_group_metadata(&gjid.to_string()).await else {
+        return "[]".to_string();
+    };
+    let Ok(info) = serde_json::from_slice::<GroupRoutingInfo>(&blob) else {
+        return "[]".to_string();
+    };
+    let arr: Vec<Value> = info
+        .participants
+        .iter()
+        .map(|j| Value::String(canonical_jid_str(&j.to_string())))
+        .collect();
+    Value::Array(arr).to_string()
+}

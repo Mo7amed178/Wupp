@@ -1809,4 +1809,14 @@
     <string name="shortcut_unavailable">Questa scorciatoia non è più disponibile</string>
     <string name="ui_contact_info_add_shortcut">Aggiungi alla schermata Home</string>
     <string name="ui_contact_info_add_shortcut_subtitle">Fissa una scorciatoia diretta a questa chat</string>
+    <string name="settings_read_popup_title">Popup di lettura</string>
+    <string name="settings_read_popup_subtitle">Mostra un popup quando qualcuno legge il tuo messaggio</string>
+    <string name="settings_read_popup_position_title">Posizione del popup</string>
+    <string name="settings_read_popup_position_subtitle">Dove appare il popup di lettura nella chat</string>
+    <string name="settings_read_popup_scope_both">Chat e gruppi</string>
+    <string name="settings_read_popup_scope_chats">Solo chat</string>
+    <string name="settings_read_popup_scope_groups">Solo gruppi</string>
+    <string name="settings_read_popup_scope_off">Disattivato</string>
+    <string name="settings_read_popup_position_bottom">In basso</string>
+    <string name="settings_read_popup_position_top">In alto</string>
 </resources>

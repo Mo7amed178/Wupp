@@ -677,6 +677,20 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeGetGroup
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeGetCachedGroupParticipantsJson<'a>(
+    mut env: JNIEnv<'a>,
+    _cls: JClass<'a>,
+    group_jid: JString<'a>,
+) -> jstring {
+    let gj = jstr(&mut env, &group_jid);
+    let out = match BridgeRuntime::get() {
+        Some(rt) => rt.rt.block_on(contacts_groups::get_cached_group_participants_json(&rt, &gj)),
+        None => "[]".to_string(),
+    };
+    new_jstr(&mut env, &out)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeHasCachedMediaMeta<'a>(
     mut env: JNIEnv<'a>,
     _cls: JClass<'a>,

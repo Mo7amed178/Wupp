@@ -1906,6 +1906,16 @@
     <string name="home_chats_hidden">%1$s chats hidden</string>
     <string name="home_follow_device_clock">Follow device (%1$s)</string>
     <string name="link_device_account_switch">%1$s · Switch (%2$s)</string>
+    <string name="settings_read_popup_title">Read Pop-up</string>
+    <string name="settings_read_popup_subtitle">Show a pop-up when someone reads your message</string>
+    <string name="settings_read_popup_position_title">Pop-up Position</string>
+    <string name="settings_read_popup_position_subtitle">Where the read pop-up appears in the chat</string>
+    <string name="settings_read_popup_scope_both">Chats and groups</string>
+    <string name="settings_read_popup_scope_chats">Chats only</string>
+    <string name="settings_read_popup_scope_groups">Groups only</string>
+    <string name="settings_read_popup_scope_off">Off</string>
+    <string name="settings_read_popup_position_bottom">Bottom</string>
+    <string name="settings_read_popup_position_top">Top</string>
     <!-- Style picker: icon packs, receipt ticks, bubble shapes -->
     <string name="style_auto_label">Match theme</string>
     <string name="style_auto_tagline">Each theme brings its own</string>
@@ -1951,4 +1961,5 @@
     <string name="call_log_yesterday">Yesterday</string>
     <string name="call_log_no_missed">No missed calls</string>
     <string name="call_log_call_back">Call back</string>
+>>>>>>> main
 </resources>
