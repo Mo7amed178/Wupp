@@ -64,6 +64,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -167,7 +168,8 @@ import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.wa.beastclient.ui.icons.Icon
+import com.wa.beastclient.ui.icons.WuppGlyphs
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -282,6 +284,12 @@ import com.wa.beastclient.ui.components.BlockedContactsDialog
 import com.wa.beastclient.ui.components.ChatFontSizeDialog
 import com.wa.beastclient.ui.components.CompanionScopeInfoDialog
 import com.wa.beastclient.ui.components.ContactQrCodeSheet
+import com.wa.beastclient.ui.components.CallLogDayHeader
+import com.wa.beastclient.ui.components.CallLogFilterPill
+import com.wa.beastclient.ui.components.CallLogRow
+import com.wa.beastclient.ui.components.callLogDayLabel
+import com.wa.beastclient.ui.components.groupCallLogs
+import com.wa.beastclient.ui.components.parseCallLog
 import com.wa.beastclient.ui.components.DiagnosticsLogsDialog
 import com.wa.beastclient.ui.components.ExpressiveIconBadge
 import com.wa.beastclient.ui.components.ExpressiveSegmentPosition
@@ -1417,8 +1425,20 @@ fun HomeScreen(
                                     HomeLayoutPreset.IOS_INSPIRED -> 32.sp
                                     HomeLayoutPreset.CLASSIC -> 24.sp
                                     HomeLayoutPreset.COMPACT -> 21.sp
+                                    HomeLayoutPreset.AIRY -> 28.sp
+                                    HomeLayoutPreset.CARDS -> 26.sp
+                                    HomeLayoutPreset.EDITORIAL -> 34.sp
                                 },
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = when (homeAppearance.layoutPreset) {
+                                    HomeLayoutPreset.AIRY -> FontWeight.Light
+                                    HomeLayoutPreset.EDITORIAL -> FontWeight.Black
+                                    else -> FontWeight.ExtraBold
+                                },
+                                fontFamily = if (homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL) {
+                                    androidx.compose.ui.text.font.FontFamily.Serif
+                                } else {
+                                    null
+                                },
                                 letterSpacing = tightLetterSpacing(titleText, (-0.5).sp),
                                 maxLines = 1
                             )
@@ -2116,6 +2136,17 @@ fun HomeScreen(
         ThemePickerDialog(
             selectedTheme = stealth.themeMode,
             onSelectTheme = { viewModel.setThemeMode(it) },
+            extraContent = {
+                com.wa.beastclient.ui.components.StyleStudioSection(
+                    iconPack = stealth.iconPack,
+                    onSelectIconPack = { viewModel.setIconPack(it) },
+                    tickStyle = stealth.tickStyle,
+                    onSelectTickStyle = { viewModel.setTickStyle(it) },
+                    bubbleStyle = stealth.bubbleStyle,
+                    onSelectBubbleStyle = { viewModel.setBubbleStyle(it) },
+                    themeMode = stealth.themeMode
+                )
+            },
             onDismiss = { showThemePickerDialog = false },
             selectedAccent = stealth.accentColor,
             onSelectAccent = { viewModel.setAccentColor(it) },
@@ -2673,51 +2704,6 @@ private fun IosInlineSearchBar(
 }
 
 @Composable
-private fun IosQuickActionCircle(
-    icon: ImageVector,
-    label: String,
-    active: Boolean = false,
-    onClick: () -> Unit
-) {
-    val colors = LocalWaColors.current
-    val circleBg = when {
-        active -> colors.brightGreen.copy(alpha = 0.22f)
-        colors.isDark -> Color(0xFF1F272B)
-        else -> Color(0xFFEBEBF0)
-    }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clip(RoundedCornerShape(WuppRadius.Large))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(circleBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (active) colors.brightGreen else colors.textPrimary,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = label,
-            color = if (active) colors.brightGreen else colors.textSecondary,
-            fontSize = WuppTextSize.Label,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
 private fun CallsTab(
     ownJid: String,
     stealth: GlobalStealthConfig,
@@ -2738,7 +2724,8 @@ private fun CallsTab(
     val colors = LocalWaColors.current
     val use24Hour = LocalWuppUse24Hour.current
     val isCallingReady = stealth.callBackendMode != CallBackendMode.OFF
-    var favoritesOnly by remember { mutableStateOf(false) }
+    // 0 = all, 1 = missed, 2 = favourites
+    var callFilter by remember { mutableIntStateOf(0) }
 
     AnimatedContent(
         targetState = isCallingReady,
@@ -2873,13 +2860,17 @@ private fun CallsTab(
             narrowed.take(80)
         }
 
-        val displayedLogs = remember(filteredLogs, favoritesOnly, chatLookup) {
-            if (!favoritesOnly) filteredLogs
-            else filteredLogs.filter { log ->
-                val bare = log.chatJid.substringBefore("@").substringBefore(":")
-                chatLookup[log.chatJid]?.isFavorite == true || chatLookup[bare]?.isFavorite == true
+        val displayedLogs = remember(filteredLogs, callFilter, chatLookup) {
+            when (callFilter) {
+                1 -> filteredLogs.filter { parseCallLog(it).isMissed }
+                2 -> filteredLogs.filter { log ->
+                    val bare = log.chatJid.substringBefore("@").substringBefore(":")
+                    chatLookup[log.chatJid]?.isFavorite == true || chatLookup[bare]?.isFavorite == true
+                }
+                else -> filteredLogs
             }
         }
+        val groupedLogs = remember(displayedLogs) { groupCallLogs(displayedLogs) }
         val callsScope = rememberCoroutineScope()
 
         LazyColumn(
@@ -2895,40 +2886,62 @@ private fun CallsTab(
                 )
             }
 
-            item(key = "calls_ios_quick_actions") {
+            item(key = "calls_filters") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IosQuickActionCircle(
-                        icon = Icons.Rounded.Call,
-                        label = appString(R.string.call_call),
-                        onClick = onNewCallClick
-                    )
-                    IosQuickActionCircle(
-                        icon = Icons.Rounded.Tune,
-                        label = appString(R.string.home_setup),
-                        onClick = onOpenCallingSettings
-                    )
-                    IosQuickActionCircle(
-                        icon = Icons.Rounded.Dialpad,
-                        label = appString(R.string.home_filter_contacts),
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CallLogFilterPill(
+                            label = appString(R.string.call_log_new_call),
+                            selected = false,
+                            emphasized = true,
+                            leading = Icons.Rounded.Call,
+                            onClick = onNewCallClick
+                        )
+                        listOf(
+                            R.string.call_log_filter_all,
+                            R.string.call_log_filter_missed,
+                            R.string.call_log_filter_favorites
+                        ).forEachIndexed { index, labelRes ->
+                            CallLogFilterPill(
+                                label = appString(labelRes),
+                                selected = callFilter == index,
+                                onClick = { callFilter = index }
+                            )
+                        }
+                    }
+                    IconButton(
                         onClick = {
                             callsScope.launch {
-                                val targetIdx = (displayedLogs.size + 4).coerceAtLeast(3)
+                                val targetIdx = (groupedLogs.size + 4).coerceAtLeast(3)
                                 runCatching { listState.animateScrollToItem(targetIdx) }
                             }
                         }
-                    )
-                    IosQuickActionCircle(
-                        icon = if (favoritesOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        label = appString(R.string.home_filter_favorites),
-                        active = favoritesOnly,
-                        onClick = { favoritesOnly = !favoritesOnly }
-                    )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Dialpad,
+                            contentDescription = appString(R.string.home_filter_contacts),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(onClick = onOpenCallingSettings) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = appString(R.string.home_setup),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
             }
 
@@ -2969,155 +2982,50 @@ private fun CallsTab(
                 }
             }
 
-            item(key = "calls_recent_header") {
-                Text(
-                    text = if (favoritesOnly) appString(R.string.home_recent_favorites) else appString(R.string.chat_sticker_recent_title),
-                    color = colors.textPrimary,
-                    fontSize = WuppTextSize.Headline,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 6.dp)
-                )
-            }
-
-            if (displayedLogs.isEmpty()) {
+            if (groupedLogs.isEmpty()) {
                 item(key = "calls_recent_empty") {
                     Text(
-                        text = if (normalizedQuery.isNotEmpty() || favoritesOnly) {
-                            appString(R.string.home_no_matching_call_history)
-                        } else {
-                            appString(R.string.home_no_recent_calls_yet_tap_any)
+                        text = when {
+                            callFilter == 1 && normalizedQuery.isEmpty() -> appString(R.string.call_log_no_missed)
+                            normalizedQuery.isNotEmpty() || callFilter != 0 -> appString(R.string.home_no_matching_call_history)
+                            else -> appString(R.string.home_no_recent_calls_yet_tap_any)
                         },
                         color = colors.textSecondary,
                         fontSize = WuppTextSize.BodySmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                     )
                 }
             } else {
-                items(items = displayedLogs, key = { "call_log_${it.id}" }) { log ->
-                    val bare = log.chatJid.substringBefore("@").substringBefore(":")
-                    val chatMatch = chatLookup[log.chatJid] ?: chatLookup[bare]
-                    val contactMatch = contactLookup[log.chatJid] ?: contactLookup[bare]
-                    val displayName = chatMatch?.name?.ifBlank { null }
-                        ?: contactMatch?.name?.ifBlank { null }
-                        ?: log.senderName.ifBlank { bare }
-                    val avatarPath = chatMatch?.avatarPath?.takeIf { it.isNotBlank() } ?: contactMatch?.avatarPath
-                    val isGroup = log.chatJid.endsWith("@g.us")
-
-                    val parts = log.body.split("|", limit = 2)
-                    val callTitle = parts.getOrNull(0)?.ifBlank { appString(R.string.chat_voice_call) } ?: appString(R.string.chat_voice_call)
-                    val callSubtitle = parts.getOrNull(1)?.ifBlank {
-                        when {
-                            log.durationSec in 1..59 -> appString(R.string.chat_sec, log.durationSec)
-                            log.durationSec >= 60 -> appString(R.string.chat_min, (log.durationSec + 30) / 60)
-                            else -> "No answer"
-                        }
-                    } ?: "No answer"
-                    val isVideoCall = callTitle.contains("Video", ignoreCase = true)
-                    val isMissed = !log.isFromMe && (
-                        callTitle.contains("Missed", ignoreCase = true) ||
-                            callTitle.contains("Silenced", ignoreCase = true) ||
-                            callSubtitle.contains("No answer", ignoreCase = true) ||
-                            callSubtitle.contains("Missed", ignoreCase = true) ||
-                            callSubtitle.contains("Declined", ignoreCase = true) ||
-                            callSubtitle.contains("Do Not Disturb", ignoreCase = true) ||
-                            callSubtitle.contains("Unknown caller", ignoreCase = true)
-                        )
-                    val directionIcon = when {
-                        isMissed -> Icons.AutoMirrored.Rounded.CallMissed
-                        log.isFromMe -> Icons.AutoMirrored.Rounded.CallMade
-                        else -> Icons.AutoMirrored.Rounded.CallReceived
+                groupedLogs.forEachIndexed { index, group ->
+                    val log = group.head
+                    val dayLabel = callLogDayLabel(log.timestamp)
+                    val previousDay = groupedLogs.getOrNull(index - 1)?.let { callLogDayLabel(it.head.timestamp) }
+                    if (dayLabel != previousDay) {
+                        item(key = "call_day_${log.id}") { CallLogDayHeader(dayLabel) }
                     }
-                    val statusTint = if (isMissed) colors.antiDeleteRed else colors.brightGreen
-                    val formattedTime = formatMessageClock(
-                        log.timestamp,
-                        includeSeconds = showSeconds,
-                        use24Hour = use24Hour
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenChat(log.chatJid) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ContactAvatar(
-                            jid = log.chatJid,
-                            avatarPath = avatarPath,
-                            isGroup = isGroup,
-                            size = 46.dp
+                    item(key = "call_log_${log.id}") {
+                        val bare = log.chatJid.substringBefore("@").substringBefore(":")
+                        val chatMatch = chatLookup[log.chatJid] ?: chatLookup[bare]
+                        val contactMatch = contactLookup[log.chatJid] ?: contactLookup[bare]
+                        val displayName = chatMatch?.name?.ifBlank { null }
+                            ?: contactMatch?.name?.ifBlank { null }
+                            ?: log.senderName.ifBlank { bare }
+                        val avatarPath = chatMatch?.avatarPath?.takeIf { it.isNotBlank() } ?: contactMatch?.avatarPath
+                        CallLogRow(
+                            group = group,
+                            displayName = displayName,
+                            timeText = formatMessageClock(log.timestamp, includeSeconds = showSeconds, use24Hour = use24Hour),
+                            avatar = {
+                                ContactAvatar(
+                                    jid = log.chatJid,
+                                    avatarPath = avatarPath,
+                                    isGroup = log.chatJid.endsWith("@g.us"),
+                                    size = 44.dp
+                                )
+                            },
+                            onOpen = { onOpenChat(log.chatJid) },
+                            onCallBack = { isVideo -> onStartCall(log.chatJid, displayName, avatarPath, isVideo) }
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = displayName,
-                                color = if (isMissed) colors.antiDeleteRed else colors.textPrimary,
-                                fontSize = WuppTextSize.Title,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = directionIcon,
-                                    contentDescription = null,
-                                    tint = statusTint,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "$callSubtitle · $formattedTime",
-                                    color = if (isMissed) colors.antiDeleteRed.copy(alpha = 0.85f) else colors.textSecondary,
-                                    fontSize = WuppTextSize.BodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { onStartCall(log.chatJid, displayName, avatarPath, false) }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isVideoCall) colors.textSecondary.copy(alpha = 0.12f)
-                                        else colors.brightGreen.copy(alpha = 0.14f)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Call,
-                                    contentDescription = appString(R.string.chat_voice_call),
-                                    tint = if (isVideoCall) colors.textSecondary else colors.brightGreen,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = { onStartCall(log.chatJid, displayName, avatarPath, true) }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isVideoCall) colors.brightGreen.copy(alpha = 0.14f)
-                                        else colors.textSecondary.copy(alpha = 0.12f)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Videocam,
-                                    contentDescription = appString(R.string.chat_video_call),
-                                    tint = if (isVideoCall) colors.brightGreen else colors.textSecondary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -4046,6 +3954,8 @@ private fun ChatListRow(
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
     val rowHeight = (avatarSize.value + rowVerticalPad.value * 2f + if (homeAppearance.previewMaxLines > 1) 14f else 4f).dp
+    val editorialRows = homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL
+    val airyRows = homeAppearance.layoutPreset == HomeLayoutPreset.AIRY
 
     Row(
         modifier = Modifier
@@ -4079,8 +3989,18 @@ private fun ChatListRow(
             .padding(horizontal = if (selected) 10.dp else 14.dp, vertical = rowVerticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (editorialRows) {
+            // Editorial rows have no avatar; a short bar marks unread chats instead.
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(avatarSize * 0.62f)
+                    .clip(RoundedCornerShape(WuppRadius.XSmall))
+                    .background(if (chat.unreadCount > 0 || selected) homeAccent else Color.Transparent)
+            )
+        }
         val avatarMorphShape = com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(selected = selected)
-        Box(
+        if (!editorialRows) Box(
             modifier = Modifier
                 .size(avatarSize)
                 .combinedClickable(
@@ -4125,7 +4045,7 @@ private fun ChatListRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(if (editorialRows) 10.dp else 12.dp))
 
         Column(
             modifier = Modifier.weight(1f),
@@ -4139,7 +4059,12 @@ private fun ChatListRow(
                 Text(
                     text = chat.name.ifBlank { chat.jid.substringBefore("@") },
                     color = colors.textPrimary,
-                    fontWeight = if (chat.unreadCount > 0 && homeAppearance.boldUnreadTitles) FontWeight.Bold else FontWeight.SemiBold,
+                    fontWeight = when {
+                        airyRows -> if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
+                        chat.unreadCount > 0 && homeAppearance.boldUnreadTitles -> FontWeight.Bold
+                        else -> FontWeight.SemiBold
+                    },
+                    fontFamily = if (editorialRows) androidx.compose.ui.text.font.FontFamily.Serif else null,
                     fontSize = ((if (compactRows) 15f else 16f) * homeAppearance.titleScale).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -6419,28 +6344,28 @@ private fun ToolsVaultTab(
                     }
                     ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_account_privacy)) {
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.ManageAccounts,
+                            icon = WuppGlyphs.AccountSwitch,
                             title = appString(R.string.home_switch_or_add_whatsapp_account),
                             subtitle = acctSubtitle,
                             position = ExpressiveSegmentPosition.TOP,
                             onClick = { showAccountSwitcherSheet = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.AdminPanelSettings,
+                            icon = WuppGlyphs.PrivacyKey,
                             title = stringResource(R.string.settings_wa_privacy_title),
                             subtitle = stringResource(R.string.settings_wa_privacy_subtitle),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { showAccountPrivacyDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Block,
+                            icon = WuppGlyphs.BlockedPerson,
                             title = stringResource(R.string.settings_blocked_contacts_title),
                             subtitle = stringResource(R.string.settings_blocked_contacts_subtitle),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { showBlockedContactsDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Info,
+                            icon = WuppGlyphs.Gauge,
                             title = stringResource(R.string.settings_account_limits_title),
                             subtitle = stringResource(R.string.settings_account_limits_subtitle),
                             position = ExpressiveSegmentPosition.BOTTOM,
@@ -6460,7 +6385,7 @@ private fun ToolsVaultTab(
                     }
                     ExpressiveSegmentedGroup(title = appString(R.string.home_privacy_stealth_amp_security)) {
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Flight,
+                            icon = WuppGlyphs.Airplane,
                             title = appString(R.string.home_offline_mode_pause_sync),
                             checked = stealth.offlineMode,
                             position = ExpressiveSegmentPosition.TOP,
@@ -6471,7 +6396,7 @@ private fun ToolsVaultTab(
                             onCheckedChange = { viewModel.setOfflineMode(it) }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.VisibilityOff,
+                            icon = WuppGlyphs.Ghost,
                             title = appString(R.string.home_ghost_mode_freeze_last_seen),
                             checked = stealth.ghostPresence,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6484,7 +6409,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Shield,
+                            icon = WuppGlyphs.ConfirmSend,
                             title = appString(R.string.home_outbound_activity_confirmation),
                             checked = stealth.ghostOutboundGuardPrompt,
                             enabled = stealth.ghostPresence,
@@ -6498,7 +6423,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.CheckCircle,
+                            icon = WuppGlyphs.TickSlash,
                             title = appString(R.string.home_hide_read_receipts),
                             checked = stealth.hideReadReceipts,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6511,7 +6436,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.DoneAll,
+                            icon = WuppGlyphs.ReplyTick,
                             title = appString(R.string.home_blue_ticks_after_reply),
                             checked = stealth.blueTicksAfterReply,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6524,7 +6449,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Campaign,
+                            icon = WuppGlyphs.HeadphonesSlash,
                             title = appString(R.string.home_hide_played_receipts),
                             checked = stealth.hidePlayedReceipts,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6537,7 +6462,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Shield,
+                            icon = WuppGlyphs.TypingBubble,
                             title = appString(R.string.home_hide_typing_amp_recording),
                             checked = stealth.hideTypingRecording,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6550,7 +6475,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.DeleteSweep,
+                            icon = WuppGlyphs.TrashRestore,
                             title = appString(R.string.home_anti_delete_messages_amp_statuses),
                             checked = stealth.antiDeleteEnabled,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6563,7 +6488,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Visibility,
+                            icon = WuppGlyphs.OnceRing,
                             title = appString(R.string.home_view_once_media),
                             checked = bridgeStatus.isAndroidCompanion,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6578,7 +6503,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Lock,
+                            icon = WuppGlyphs.Hourglass,
                             title = appString(R.string.home_disappearing_message_immunity),
                             checked = stealth.disappearingImmunity,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6591,7 +6516,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.VisibilityOff,
+                            icon = WuppGlyphs.Mask,
                             title = appString(R.string.ui_per_chat_quick_controls_hide_names_dps_in_chats),
                             checked = stealth.hideChatContactNames && stealth.hideChatProfilePictures,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6609,7 +6534,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Person,
+                            icon = WuppGlyphs.NameTag,
                             title = appString(R.string.home_hide_contact_names_in_chats),
                             checked = stealth.hideChatContactNames,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6622,7 +6547,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Image,
+                            icon = WuppGlyphs.AvatarHidden,
                             title = appString(R.string.home_hide_profile_pictures_dps_in_chats),
                             checked = stealth.hideChatProfilePictures,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6635,7 +6560,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Lock,
+                            icon = WuppGlyphs.Padlock,
                             title = stringResource(R.string.settings_applock_row_title),
                             subtitle = lockSubtitle,
                             badgeText = if (appLockConfig.mode != AppLockMode.OFF || appLockConfig.hasSecretCode) {
@@ -6645,7 +6570,7 @@ private fun ToolsVaultTab(
                             onClick = { showAppLockDialog = true }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Image,
+                            icon = WuppGlyphs.Screenshot,
                             title = stringResource(R.string.settings_allow_screenshots_title),
                             checked = appLockConfig.allowScreenshots,
                             position = if (appLockConfig.mode != AppLockMode.OFF) {
@@ -6661,7 +6586,7 @@ private fun ToolsVaultTab(
                         )
                         if (appLockConfig.mode != AppLockMode.OFF) {
                             ExpressiveSegmentedActionRow(
-                                icon = Icons.Rounded.Shield,
+                                icon = WuppGlyphs.LockNow,
                                 title = stringResource(R.string.settings_lock_now_title),
                                 subtitle = stringResource(R.string.settings_lock_now_subtitle),
                                 position = ExpressiveSegmentPosition.BOTTOM,
@@ -6683,7 +6608,7 @@ private fun ToolsVaultTab(
                             else -> appString(R.string.home_active_backend, stealth.callBackendMode.title)
                         }
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Call,
+                            icon = WuppGlyphs.CallSetup,
                             title = appString(R.string.home_in_app_calling_setup_amp_mode),
                             subtitle = statusSummary,
                             badgeText = linkBadge,
@@ -6694,7 +6619,7 @@ private fun ToolsVaultTab(
                         orderedModes.forEach { mode ->
                             val selected = stealth.callBackendMode == mode
                             ExpressiveSegmentedSwitchRow(
-                                icon = Icons.Rounded.Call,
+                                icon = WuppGlyphs.Switches,
                                 title = mode.title,
                                 subtitle = mode.subtitle,
                                 checked = selected,
@@ -6709,7 +6634,7 @@ private fun ToolsVaultTab(
                             )
                         }
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.NotificationsOff,
+                            icon = WuppGlyphs.RingHandoff,
                             title = appString(R.string.home_let_official_whatsapp_ring_instead),
                             checked = stealth.suppressIncomingRingWhenOfficialInstalled,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6730,7 +6655,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.NotificationsOff,
+                            icon = WuppGlyphs.PhoneQuestion,
                             title = appString(R.string.ui_whats_app_settings_silence_unknown_callers),
                             subtitle = appString(R.string.home_quietly_silence_unsaved_numbers_without_declining),
                             checked = stealth.antiCallMode == AntiCallMode.SILENCE_UNSAVED,
@@ -6744,7 +6669,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Block,
+                            icon = WuppGlyphs.PhoneShield,
                             title = appString(R.string.ui_home_anti_call_protection),
                             subtitle = stealth.antiCallMode.subtitle,
                             badgeText = stealth.antiCallMode.badgeLabel.ifBlank { null },
@@ -6752,7 +6677,7 @@ private fun ToolsVaultTab(
                             onClick = { showAntiCallDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Videocam,
+                            icon = WuppGlyphs.PipTap,
                             title = appString(R.string.home_video_preview_tap_action),
                             subtitle = stealth.callPipTapAction.title,
                             badgeText = if (stealth.callPipTapAction == CallPipTapAction.SWAP_LAYOUT) appString(R.string.home_swap) else appString(R.string.home_flip),
@@ -6767,7 +6692,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.FiberManualRecord,
+                            icon = WuppGlyphs.Record,
                             title = appString(R.string.home_auto_record_in_app_calls),
                             checked = stealth.autoRecordCalls,
                             position = ExpressiveSegmentPosition.BOTTOM,
@@ -6785,7 +6710,7 @@ private fun ToolsVaultTab(
                 item(key = "patch_section_vaults_studios") {
                     ExpressiveSegmentedGroup(title = appString(R.string.home_saved_items)) {
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.History,
+                            icon = WuppGlyphs.HistoryDoc,
                             title = appString(R.string.home_deleted_amp_edited_message_history),
                             subtitle = appString(R.string.home_recovered_deleted_messages_and_edit_timelines),
                             badgeText = if (savedHistoryCount > 0) "$savedHistoryCount" else null,
@@ -6793,7 +6718,7 @@ private fun ToolsVaultTab(
                             onClick = onOpenMessageHistory
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Shield,
+                            icon = WuppGlyphs.Vault,
                             title = appString(R.string.home_media_vault_amp_call_recordings),
                             subtitle = appString(R.string.home_private_folders_for_view_once_statuses),
                             badgeText = if (stealth.vaultLockEnabled) "LOCKED" else "OPEN",
@@ -6801,7 +6726,7 @@ private fun ToolsVaultTab(
                             onClick = onOpenMediaVault
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.AutoFixHigh,
+                            icon = WuppGlyphs.Sticker,
                             title = appString(R.string.ui_sticker_studio_sticker_studio),
                             subtitle = appString(R.string.home_create_transparent_webp_stickers),
                             badgeText = if (customStickerCount > 0) "$customStickerCount" else null,
@@ -6816,14 +6741,14 @@ private fun ToolsVaultTab(
                 item(key = "patch_section_storage_media") {
                     ExpressiveSegmentedGroup(title = appString(R.string.home_storage_amp_media)) {
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.CleaningServices,
+                            icon = WuppGlyphs.Database,
                             title = stringResource(R.string.settings_manage_storage_title),
                             subtitle = stringResource(R.string.settings_manage_storage_subtitle),
                             position = ExpressiveSegmentPosition.TOP,
                             onClick = { showStorageUsageDialog = true }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.CloudDownload,
+                            icon = WuppGlyphs.DownloadTray,
                             title = appString(R.string.ui_contact_info_media_auto_download),
                             checked = stealth.autoDownloadEnabled,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6834,7 +6759,7 @@ private fun ToolsVaultTab(
                             onCheckedChange = { viewModel.setAutoDownloadEnabled(it) }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.SignalCellularAlt,
+                            icon = WuppGlyphs.Signal,
                             title = appString(R.string.home_when_using_mobile_data),
                             subtitle = if (stealth.autoDownloadEnabled) {
                                 StealthMatrixManager.formatAutoDownloadSummary(stealth.autoDownloadMobileMask)
@@ -6846,7 +6771,7 @@ private fun ToolsVaultTab(
                             onClick = { editingAutoDlNetwork = AutoDownloadNetwork.MOBILE }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Wifi,
+                            icon = WuppGlyphs.Wifi,
                             title = appString(R.string.home_when_connected_on_wi_fi),
                             subtitle = if (stealth.autoDownloadEnabled) {
                                 StealthMatrixManager.formatAutoDownloadSummary(stealth.autoDownloadWifiMask)
@@ -6858,7 +6783,7 @@ private fun ToolsVaultTab(
                             onClick = { editingAutoDlNetwork = AutoDownloadNetwork.WIFI }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Flight,
+                            icon = WuppGlyphs.Globe,
                             title = appString(R.string.home_when_roaming),
                             subtitle = if (stealth.autoDownloadEnabled) {
                                 StealthMatrixManager.formatAutoDownloadSummary(stealth.autoDownloadRoamingMask)
@@ -6870,7 +6795,7 @@ private fun ToolsVaultTab(
                             onClick = { editingAutoDlNetwork = AutoDownloadNetwork.ROAMING }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Collections,
+                            icon = WuppGlyphs.PhotoStack,
                             title = appString(R.string.ui_contact_info_media_visibility),
                             checked = stealth.mediaVisibilityInGallery,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -6881,7 +6806,7 @@ private fun ToolsVaultTab(
                             onCheckedChange = { viewModel.setMediaVisibilityInGallery(it) }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.VisibilityOff,
+                            icon = WuppGlyphs.ImageSlash,
                             title = appString(R.string.home_hide_contact_media_from_gallery),
                             subtitle = if (!stealth.mediaVisibilityInGallery) {
                                 appString(R.string.home_all_media_is_already_hidden_from)
@@ -6953,6 +6878,17 @@ private fun ToolsVaultTab(
                                 ThemeSelectorGrid(
                                     selectedTheme = stealth.themeMode,
                                     onSelectTheme = { viewModel.setThemeMode(it) },
+                                    extraContent = {
+                                        com.wa.beastclient.ui.components.StyleStudioSection(
+                                            iconPack = stealth.iconPack,
+                                            onSelectIconPack = { viewModel.setIconPack(it) },
+                                            tickStyle = stealth.tickStyle,
+                                            onSelectTickStyle = { viewModel.setTickStyle(it) },
+                                            bubbleStyle = stealth.bubbleStyle,
+                                            onSelectBubbleStyle = { viewModel.setBubbleStyle(it) },
+                                            themeMode = stealth.themeMode
+                                        )
+                                    },
                                     selectedAccent = stealth.accentColor,
                                     onSelectAccent = { viewModel.setAccentColor(it) },
                                     pureBlackOled = stealth.pureBlackOled,
@@ -6974,14 +6910,14 @@ private fun ToolsVaultTab(
                             }
                         }
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Image,
+                            icon = WuppGlyphs.Wallpaper,
                             title = stringResource(R.string.settings_wallpaper_title),
                             subtitle = describeChatWallpaper(stealth.chatWallpaperUri),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { showWallpaperDialog = true }
                         )
                         ExpressiveSegmentedSliderRow(
-                            icon = Icons.Rounded.FormatSize,
+                            icon = WuppGlyphs.FontSize,
                             title = stringResource(R.string.settings_font_size_title),
                             valueLabel = formatFontScaleLabel(stealth.chatFontScale),
                             value = stealth.chatFontScale.coerceIn(0.80f, 1.45f),
@@ -6994,7 +6930,7 @@ private fun ToolsVaultTab(
                             onClick = { showFontSizeDialog = true }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.TextFields,
+                            icon = WuppGlyphs.Typeface,
                             title = stringResource(R.string.settings_system_font_title),
                             checked = stealth.useSystemFont,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7005,7 +6941,7 @@ private fun ToolsVaultTab(
                             onCheckedChange = { viewModel.setUseSystemFont(it) }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.KeyboardReturn,
+                            icon = WuppGlyphs.EnterKey,
                             title = stringResource(R.string.settings_enter_sends_title),
                             checked = stealth.enterIsSend,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7018,14 +6954,14 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.EmojiEmotions,
+                            icon = WuppGlyphs.ReactionAdd,
                             title = stringResource(R.string.settings_reactions_title),
                             subtitle = reactionPreview,
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { showReactionDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Translate,
+                            icon = WuppGlyphs.Language,
                             title = stringResource(R.string.settings_language_title),
                             subtitle = langSubtitle,
                             position = ExpressiveSegmentPosition.BOTTOM,
@@ -7039,7 +6975,7 @@ private fun ToolsVaultTab(
                 item(key = "patch_section_looks") {
                     ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_looks)) {
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.ViewAgenda,
+                            icon = WuppGlyphs.Columns,
                             title = stringResource(R.string.settings_look_vertical_status_title),
                             checked = stealth.statusVerticalLayout,
                             position = ExpressiveSegmentPosition.TOP,
@@ -7052,7 +6988,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Person,
+                            icon = WuppGlyphs.IdCard,
                             title = stringResource(R.string.settings_look_always_bio_title),
                             checked = stealth.alwaysShowContactBio,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7065,7 +7001,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.ViewAgenda,
+                            icon = WuppGlyphs.Layout,
                             title = stringResource(R.string.settings_look_classic_ui_title),
                             checked = stealth.classicFlatLook,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7078,7 +7014,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.ViewAgenda,
+                            icon = WuppGlyphs.Rows,
                             title = stringResource(R.string.settings_look_compact_rows_title),
                             checked = stealth.compactChatRows,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7091,7 +7027,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Visibility,
+                            icon = WuppGlyphs.Peek,
                             title = appString(R.string.home_chat_preview_on_long_press),
                             checked = stealth.chatPreviewOnLongPress,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7104,7 +7040,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Schedule,
+                            icon = WuppGlyphs.Stopwatch,
                             title = stringResource(R.string.settings_look_seconds_title),
                             checked = stealth.showSecondsInTimestamps,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7117,7 +7053,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Speed,
+                            icon = WuppGlyphs.RefreshWave,
                             title = stringResource(R.string.settings_look_refresh_title),
                             checked = stealth.highRefreshRate,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7135,14 +7071,14 @@ private fun ToolsVaultTab(
                             WuppClockFormat.HOUR_12 -> appString(R.string.home_12_hour_2_30_pm)
                         }
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Schedule,
+                            icon = WuppGlyphs.Clock24,
                             title = appString(R.string.ui_home_time_format),
                             subtitle = clockFormatSubtitle,
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { showClockFormatDialog = true }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.VisibilityOff,
+                            icon = WuppGlyphs.CameraSlash,
                             title = stringResource(R.string.settings_look_hide_camera_title),
                             checked = stealth.hideHomeCameraShortcut,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7155,7 +7091,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.VisibilityOff,
+                            icon = WuppGlyphs.BadgeSlash,
                             title = stringResource(R.string.settings_look_hide_badges_title),
                             checked = stealth.hideStealthStatusBadges,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7168,7 +7104,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Groups,
+                            icon = WuppGlyphs.GroupsSplit,
                             title = stringResource(R.string.settings_look_separate_groups_title),
                             checked = stealth.separateGroupsAndChats,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7181,7 +7117,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Campaign,
+                            icon = WuppGlyphs.ChannelSplit,
                             title = stringResource(R.string.settings_look_separate_channels_title),
                             checked = stealth.separateChannelsTab,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7200,7 +7136,7 @@ private fun ToolsVaultTab(
                         )
                         val fallbackActive = stealth.localContactFallbackEnabled && hasContactsPermission
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Person,
+                            icon = WuppGlyphs.AddressBook,
                             title = appString(R.string.home_local_contact_names_fallback),
                             checked = fallbackActive,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7222,7 +7158,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Person,
+                            icon = WuppGlyphs.PhonebookStar,
                             title = appString(R.string.home_prefer_phonebook_contact_names),
                             checked = stealth.preferPhonebookContactNames,
                             enabled = fallbackActive,
@@ -7236,7 +7172,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Person,
+                            icon = WuppGlyphs.BookRefresh,
                             title = appString(R.string.home_refresh_phonebook_contacts),
                             subtitle = if (fallbackActive) {
                                 appString(R.string.home_re_scan_your_device_contacts_and)
@@ -7250,7 +7186,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.VisibilityOff,
+                            icon = WuppGlyphs.MegaphoneSlash,
                             title = stringResource(R.string.settings_look_hide_channels_title),
                             checked = stealth.hideChannels,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7274,7 +7210,7 @@ private fun ToolsVaultTab(
                             hiddenNavTabs = navAppearance.hiddenNavTabs
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Tune,
+                            icon = WuppGlyphs.NavBar,
                             title = appString(R.string.nav_edit_title),
                             subtitle = appString(R.string.home_of_tabs_visible, navOrderVisible.size, navOrderAll.size),
                             position = ExpressiveSegmentPosition.BOTTOM,
@@ -7288,7 +7224,7 @@ private fun ToolsVaultTab(
                 item(key = "patch_section_notifications_sync") {
                     ExpressiveSegmentedGroup(title = appString(R.string.home_notifications_amp_background_sync)) {
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Notifications,
+                            icon = WuppGlyphs.BellDot,
                             title = stringResource(R.string.settings_notify_dm_title),
                             checked = stealth.notifyDmEnabled,
                             position = ExpressiveSegmentPosition.TOP,
@@ -7301,7 +7237,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Groups,
+                            icon = WuppGlyphs.BellRinging,
                             title = stringResource(R.string.settings_notify_group_title),
                             checked = stealth.notifyGroupEnabled,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7314,7 +7250,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.VisibilityOff,
+                            icon = WuppGlyphs.PreviewBanner,
                             title = stringResource(R.string.settings_notify_preview_title),
                             checked = stealth.notifyShowPreview,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7327,7 +7263,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.Vibration,
+                            icon = WuppGlyphs.Vibrate,
                             title = stringResource(R.string.settings_notify_vibrate_title),
                             checked = stealth.notifyVibrateEnabled,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7340,7 +7276,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.VolumeUp,
+                            icon = WuppGlyphs.Speaker,
                             title = appString(R.string.home_conversation_sounds),
                             subtitle = appString(R.string.home_play_audio_effects_for_incoming_and_2),
                             checked = stealth.chatSoundsEnabled,
@@ -7354,7 +7290,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = if (isSyncNotifHidden) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
+                            icon = if (isSyncNotifHidden) WuppGlyphs.BannerOff else WuppGlyphs.BannerOn,
                             title = if (isSyncNotifHidden) appString(R.string.home_persistent_sync_banner) else appString(R.string.home_hide_persistent_sync_banner),
                             subtitle = if (isSyncNotifHidden) {
                                 appString(R.string.home_hidden_24_7_sync_amp_alerts)
@@ -7375,7 +7311,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.BatteryChargingFull,
+                            icon = WuppGlyphs.BatteryBolt,
                             title = appString(R.string.home_unrestricted_battery_24_7_sync),
                             subtitle = if (isBatteryUnrestricted) {
                                 appString(R.string.home_allowed_android_won_t_kill_background)
@@ -7414,7 +7350,7 @@ private fun ToolsVaultTab(
 
                     ExpressiveSegmentedGroup(title = appString(R.string.home_updates_amp_github_support)) {
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.SystemUpdate,
+                            icon = WuppGlyphs.UpdateArrow,
                             title = appString(R.string.home_check_for_updates),
                             subtitle = updateSubtitle,
                             badgeText = updateBadge,
@@ -7429,7 +7365,7 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
-                            icon = Icons.Rounded.SystemUpdate,
+                            icon = WuppGlyphs.Flask,
                             title = appString(R.string.home_receive_pre_release_updates),
                             checked = includePreReleases,
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7440,35 +7376,35 @@ private fun ToolsVaultTab(
                             onCheckedChange = { viewModel.setIncludePreReleases(it) }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Backup,
+                            icon = WuppGlyphs.CloudUp,
                             title = stringResource(R.string.settings_backup_row_title),
                             subtitle = stringResource(R.string.settings_backup_row_subtitle),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { settingsBackupMode = SettingsBackupMode.BACKUP }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Restore,
+                            icon = WuppGlyphs.CloudDown,
                             title = stringResource(R.string.settings_restore_row_title),
                             subtitle = stringResource(R.string.settings_restore_row_subtitle),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { settingsBackupMode = SettingsBackupMode.RESTORE }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.BugReport,
+                            icon = WuppGlyphs.Bug,
                             title = appString(R.string.home_report_a_bug_issue),
                             subtitle = appString(R.string.home_open_a_pre_filled_bug_report),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { onOpenFeedback(GitHubFeedbackType.BUG) }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Lightbulb,
+                            icon = WuppGlyphs.Bulb,
                             title = appString(R.string.home_request_a_feature),
                             subtitle = appString(R.string.home_suggest_improvements_on_github),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { onOpenFeedback(GitHubFeedbackType.FEATURE) }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.ChatBubbleOutline,
+                            icon = WuppGlyphs.FeedbackStar,
                             title = appString(R.string.home_give_feedback),
                             subtitle = appString(R.string.home_share_thoughts_on_github),
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7476,7 +7412,7 @@ private fun ToolsVaultTab(
                         )
                         val hasPendingCrash = AppLogManager.hasCrashLog(context)
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.BugReport,
+                            icon = WuppGlyphs.Terminal,
                             title = appString(R.string.ui_diagnostics_logs_diagnostics_crash_logs),
                             subtitle = if (hasPendingCrash) {
                                 appString(R.string.home_crash_report_available_save_or_share)
@@ -7494,7 +7430,7 @@ private fun ToolsVaultTab(
                             onClick = { showDiagnosticsLogsDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Groups,
+                            icon = WuppGlyphs.CommunityRing,
                             title = appString(R.string.home_join_telegram_community),
                             subtitle = appString(R.string.home_chat_with_users_share_ideas_and),
                             position = ExpressiveSegmentPosition.MIDDLE,
@@ -7502,7 +7438,7 @@ private fun ToolsVaultTab(
                             onClick = { com.wa.beastclient.ui.components.openTelegramCommunity(context) }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.Code,
+                            icon = WuppGlyphs.CodeBranch,
                             title = appString(R.string.home_github_repository),
                             subtitle = "${BuildConfig.GITHUB_REPO} · v${BuildConfig.VERSION_NAME}",
                             position = ExpressiveSegmentPosition.BOTTOM,
