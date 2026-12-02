@@ -1693,7 +1693,9 @@ class WaRealtimeService : Service() {
                     val jid = canonicalizeAndMergeAlias(rawJid, altJid, nameHint = rawChatName)
                     if (jid == "status@broadcast" || jid.endsWith("@broadcast")) continue
                     val hasUnread = c.has("unreadCount") && !c.isNull("unreadCount")
-                    val unread = if (hasUnread) c.optInt("unreadCount", 0).coerceAtLeast(0) else -1
+                    val rawUnread = if (hasUnread) c.optInt("unreadCount", 0).coerceAtLeast(0) else -1
+                    // "Mark as unread" on the phone has no count; show it as 1 like WhatsApp does.
+                    val unread = if (c.optBoolean("markedUnread", false) && rawUnread <= 0) 1 else rawUnread
                     if (unread >= 0) {
                         unreadByChat[jid] = maxOf(unreadByChat[jid] ?: 0, unread)
                     }
@@ -3399,6 +3401,14 @@ class WaRealtimeService : Service() {
             "PIN" -> {
                 val pinned = json.optBoolean("pinned")
                 val ts = json.optLong("timestamp").takeIf { it > 0L } ?: System.currentTimeMillis()
+                if (ChatPinRules.phoneRejectedWuppPin(ChatPinSync.get(applicationContext, jid), pinned, ts)) {
+                    // The phone already had 3 pins. Keep it pinned here as a Wupp-only pin.
+                    Log.i(TAG, "PIN: phone refused a Wupp pin for $jid, keeping it as a Wupp-only pin")
+                    StealthMatrixManager.updateConfig { c ->
+                        if (jid in c.localPinnedChats) c
+                        else c.copy(localPinnedChats = c.localPinnedChats + (jid to System.currentTimeMillis()))
+                    }
+                }
                 if (ChatPinSync.recordRemote(applicationContext, jid, pinned, ts)) {
                     val rec = PinRecord(pinned = pinned, at = ts)
                     // The chat may not exist yet (pins often arrive before history sync).
