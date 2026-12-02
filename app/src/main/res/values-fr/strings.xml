@@ -1813,4 +1813,14 @@
     <string name="shortcut_unavailable">Ce raccourci n’est plus disponible</string>
     <string name="ui_contact_info_add_shortcut">Ajouter à l’écran d’accueil</string>
     <string name="ui_contact_info_add_shortcut_subtitle">Épingler un raccourci direct vers cette discussion</string>
+    <string name="settings_read_popup_title">Pop-up de lecture</string>
+    <string name="settings_read_popup_subtitle">Affiche une pop-up quand quelqu\'un lit votre message</string>
+    <string name="settings_read_popup_position_title">Position de la pop-up</string>
+    <string name="settings_read_popup_position_subtitle">Où la pop-up de lecture apparaît dans la discussion</string>
+    <string name="settings_read_popup_scope_both">Discussions et groupes</string>
+    <string name="settings_read_popup_scope_chats">Discussions uniquement</string>
+    <string name="settings_read_popup_scope_groups">Groupes uniquement</string>
+    <string name="settings_read_popup_scope_off">Désactivé</string>
+    <string name="settings_read_popup_position_bottom">En bas</string>
+    <string name="settings_read_popup_position_top">En haut</string>
 </resources>

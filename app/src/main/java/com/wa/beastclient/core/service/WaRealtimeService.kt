@@ -2751,8 +2751,16 @@ class WaRealtimeService : Service() {
                 if (isStatusReadReceipt) {
                     dao.markStatusViewed(id)
                 }
-                dao.updateDeliveryStatus(id, receiptType, timestamp)
                 val msgRow = dao.getMessage(id)
+                // In a group, one member's receipt must not mark your whole message
+                // delivered/read; that is decided below once every member has answered.
+                val isOwnGroupMessageReceipt = msgRow?.isFromMe == true &&
+                    chatJid.endsWith("@g.us") &&
+                    senderJid.isNotBlank() &&
+                    (receiptType == "DELIVERED" || receiptType == "READ" || receiptType == "PLAYED")
+                if (!isOwnGroupMessageReceipt) {
+                    dao.updateDeliveryStatus(id, receiptType, timestamp)
+                }
                 if (msgRow == null) {
                     hasUnknownReceiptId = true
                 }
@@ -2772,6 +2780,9 @@ class WaRealtimeService : Service() {
                             timestamp = timestamp
                         )
                     )
+                }
+                if (isOwnGroupMessageReceipt) {
+                    dao.updateDeliveryStatus(id, resolveOwnGroupMessageStatus(chatJid, id, receiptType), timestamp)
                 }
             }
         }
@@ -2829,6 +2840,39 @@ class WaRealtimeService : Service() {
                 }
             }
         }
+    }
+
+    /** Group jid → (when read, members saved on this device). */
+    private val cachedGroupMembers = ConcurrentHashMap<String, Pair<Long, List<String>>>()
+
+    /**
+     * Status for your own group message, like the official app: delivered once every other member
+     * got it, read once every other member read it. Members come from the library's local store
+     * only (no server request). If they are not saved on this device, fall back to [receiptType].
+     */
+    private suspend fun resolveOwnGroupMessageStatus(groupJid: String, messageId: String, receiptType: String): String {
+        val now = System.currentTimeMillis()
+        val members = cachedGroupMembers[groupJid]
+            ?.takeIf { now - it.first < GROUP_MEMBERS_CACHE_MS }
+            ?.second
+            ?: runCatching {
+                val arr = JSONArray(Whatsbridge.getCachedGroupParticipantsJson(groupJid))
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val jid = stripJidDevice(arr.optString(i).trim())
+                        if (jid.isNotBlank()) add(jid)
+                    }
+                }
+            }.getOrDefault(emptyList()).also {
+                // Not saved yet: don't cache, so the list is picked up right after you send here.
+                if (it.isNotEmpty()) cachedGroupMembers[groupJid] = now to it
+            }
+        val status = _bridgeStatus.value
+        val ownJids = setOf(stripJidDevice(status.ownJid), stripJidDevice(status.ownLid))
+            .filter { it.isNotBlank() }
+            .toSet()
+        val receipts = dao.getGroupReceipts(messageId).associate { it.participantJid to it.status }
+        return aggregateGroupReceiptStatus(members, ownJids, receipts) ?: receiptType
     }
 
     private suspend fun handlePresence(json: JSONObject) {
@@ -3865,6 +3909,32 @@ class WaRealtimeService : Service() {
             val current = _activeUnreadDivider.value ?: return
             if (chatJid == null || current.chatJid == chatJid) {
                 _activeUnreadDivider.value = null
+            }
+        }
+
+        private const val GROUP_MEMBERS_CACHE_MS = 10 * 60 * 1000L
+
+        /**
+         * Your group message's status from the members' receipts: "READ" when every other member
+         * read it, "DELIVERED" when every other member got it, otherwise "SENT".
+         * Returns null when the member list is unknown, so the caller can fall back.
+         */
+        internal fun aggregateGroupReceiptStatus(
+            memberJids: List<String>,
+            ownJids: Set<String>,
+            receipts: Map<String, String>
+        ): String? {
+            val members = memberJids.distinct()
+            if (members.isEmpty()) return null
+            val others = members.count { it !in ownJids }
+            // The saved list includes you; if your jid didn't match, still leave one out for you.
+            val required = if (others == members.size) members.size - 1 else others
+            if (required <= 0) return null
+            val fromOthers = receipts.filterKeys { it !in ownJids }.values.map { WaDao.deliveryRank(it) }
+            return when {
+                fromOthers.count { it >= 3 } >= required -> "READ"
+                fromOthers.count { it >= 2 } >= required -> "DELIVERED"
+                else -> "SENT"
             }
         }
 

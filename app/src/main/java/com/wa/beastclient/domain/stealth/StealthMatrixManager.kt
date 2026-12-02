@@ -60,6 +60,47 @@ enum class CallBackendMode(val storageKey: String, @androidx.annotation.StringRe
     }
 }
 
+/** Where the "has read your message" pop-up shows: 1:1 chats, groups, both, or nowhere. */
+enum class ReadPopupScope(
+    val storageKey: String,
+    @androidx.annotation.StringRes val titleRes: Int
+) {
+    BOTH("BOTH", R.string.settings_read_popup_scope_both),
+    CHATS("CHATS", R.string.settings_read_popup_scope_chats),
+    GROUPS("GROUPS", R.string.settings_read_popup_scope_groups),
+    OFF("OFF", R.string.settings_read_popup_scope_off);
+
+    val title: String get() = appString(titleRes)
+
+    fun allows(isGroup: Boolean): Boolean = when (this) {
+        BOTH -> true
+        CHATS -> !isGroup
+        GROUPS -> isGroup
+        OFF -> false
+    }
+
+    companion object {
+        fun fromStorageKey(raw: String?): ReadPopupScope =
+            entries.firstOrNull { it.storageKey.equals(raw, ignoreCase = true) } ?: BOTH
+    }
+}
+
+/** Whether the "has read your message" pop-up sits at the bottom or the top of the chat. */
+enum class ReadPopupPosition(
+    val storageKey: String,
+    @androidx.annotation.StringRes val titleRes: Int
+) {
+    BOTTOM("BOTTOM", R.string.settings_read_popup_position_bottom),
+    TOP("TOP", R.string.settings_read_popup_position_top);
+
+    val title: String get() = appString(titleRes)
+
+    companion object {
+        fun fromStorageKey(raw: String?): ReadPopupPosition =
+            entries.firstOrNull { it.storageKey.equals(raw, ignoreCase = true) } ?: BOTTOM
+    }
+}
+
 enum class AntiCallMode(
     val storageKey: String,
     @androidx.annotation.StringRes val titleRes: Int,
@@ -206,6 +247,8 @@ data class GlobalStealthConfig(
     val vaultLockEnabled: Boolean = false,
     val autoRecordCalls: Boolean = false,
     val chatSoundsEnabled: Boolean = true,
+    val readPopupScope: ReadPopupScope = ReadPopupScope.BOTH,
+    val readPopupPosition: ReadPopupPosition = ReadPopupPosition.BOTTOM,
     val localContactFallbackEnabled: Boolean = true,
     val preferPhonebookContactNames: Boolean = false,
     val hideChatContactNames: Boolean = false,
@@ -311,6 +354,8 @@ object StealthMatrixManager {
     private const val KEY_VAULT_LOCK_ENABLED = "vault_lock_enabled"
     private const val KEY_AUTO_RECORD_CALLS = "auto_record_calls"
     private const val KEY_CHAT_SOUNDS_ENABLED = "chat_sounds_enabled"
+    private const val KEY_READ_POPUP_SCOPE = "read_popup_scope"
+    private const val KEY_READ_POPUP_POSITION = "read_popup_position"
     private const val KEY_LOCAL_CONTACT_FALLBACK = "local_contact_fallback_enabled"
     private const val KEY_PREFER_PHONEBOOK_NAMES = "prefer_phonebook_contact_names"
     private const val KEY_HIDE_CHAT_CONTACT_NAMES = "hide_chat_contact_names"
@@ -447,6 +492,8 @@ object StealthMatrixManager {
             vaultLockEnabled = prefs.getBoolean(KEY_VAULT_LOCK_ENABLED, false),
             autoRecordCalls = prefs.getBoolean(KEY_AUTO_RECORD_CALLS, false),
             chatSoundsEnabled = prefs.getBoolean(KEY_CHAT_SOUNDS_ENABLED, true),
+            readPopupScope = ReadPopupScope.fromStorageKey(prefs.getString(KEY_READ_POPUP_SCOPE, null)),
+            readPopupPosition = ReadPopupPosition.fromStorageKey(prefs.getString(KEY_READ_POPUP_POSITION, null)),
             localContactFallbackEnabled = prefs.getBoolean(KEY_LOCAL_CONTACT_FALLBACK, true),
             preferPhonebookContactNames = prefs.getBoolean(KEY_PREFER_PHONEBOOK_NAMES, false),
             hideChatContactNames = prefs.getBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, false),
@@ -534,6 +581,8 @@ object StealthMatrixManager {
                 .putBoolean(KEY_VAULT_LOCK_ENABLED, updated.vaultLockEnabled)
                 .putBoolean(KEY_AUTO_RECORD_CALLS, updated.autoRecordCalls)
                 .putBoolean(KEY_CHAT_SOUNDS_ENABLED, updated.chatSoundsEnabled)
+                .putString(KEY_READ_POPUP_SCOPE, updated.readPopupScope.storageKey)
+                .putString(KEY_READ_POPUP_POSITION, updated.readPopupPosition.storageKey)
                 .putBoolean(KEY_LOCAL_CONTACT_FALLBACK, updated.localContactFallbackEnabled)
                 .putBoolean(KEY_PREFER_PHONEBOOK_NAMES, updated.preferPhonebookContactNames)
                 .putBoolean(KEY_HIDE_CHAT_CONTACT_NAMES, updated.hideChatContactNames)

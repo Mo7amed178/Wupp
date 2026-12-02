@@ -260,6 +260,7 @@ import com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver
 import com.wa.beastclient.domain.contacts.ParticipantDisplayResolver
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.stealth.CallBackendMode
+import com.wa.beastclient.domain.stealth.ReadPopupPosition
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.MainViewModel
 import com.wa.beastclient.ui.QuotedSenderMeta
@@ -896,7 +897,11 @@ fun ChatScreen(
             }
             prevOutgoingStatusById[m.id] = curr
         }
-        if (newlyReadMsg != null && (nowMs - lastReadToastAtMs) >= 12_000L) {
+        // Settings → Notifications → Read Pop-up: chats, groups, both or off.
+        val popupAllowedHere = stealthConfig.readPopupScope.allows(
+            isGroup = chat?.isGroup == true || chatJid.endsWith("@g.us")
+        )
+        if (newlyReadMsg != null && popupAllowedHere && (nowMs - lastReadToastAtMs) >= 12_000L) {
             lastReadToastAtMs = nowMs
             val title = chat?.name?.takeIf { it.isNotBlank() } ?: chatJid.substringBefore("@")
             readReceiptBannerTitle = title
@@ -3169,15 +3174,20 @@ fun ChatScreen(
                     }
                 }
 
+                // Settings → Notifications → Pop-up Position: bottom (default) or top.
+                val readPopupOnTop = stealthConfig.readPopupPosition == ReadPopupPosition.TOP
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(if (readPopupOnTop) Alignment.TopCenter else Alignment.BottomCenter)
                         .padding(horizontal = 24.dp, vertical = 12.dp)
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = readReceiptBannerTitle != null && actionMenuTarget == null,
-                        enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 2 },
-                        exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 2 }
+                        // Slides in from the edge it sits on.
+                        enter = fadeIn(tween(220)) +
+                            slideInVertically(tween(220)) { if (readPopupOnTop) -it / 2 else it / 2 },
+                        exit = fadeOut(tween(200)) +
+                            slideOutVertically(tween(200)) { if (readPopupOnTop) -it / 2 else it / 2 }
                     ) {
                         val toastBg = if (colors.isDark) Color(0xED15181C) else Color(0xF5FFFFFF)
                         val toastBorder = if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f)

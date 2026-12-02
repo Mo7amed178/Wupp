@@ -141,6 +141,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Visibility
@@ -270,6 +271,8 @@ import com.wa.beastclient.domain.stealth.AutoDownloadNetwork
 import com.wa.beastclient.domain.stealth.CallBackendMode
 import com.wa.beastclient.domain.stealth.CallPipTapAction
 import com.wa.beastclient.domain.stealth.GlobalStealthConfig
+import com.wa.beastclient.domain.stealth.ReadPopupPosition
+import com.wa.beastclient.domain.stealth.ReadPopupScope
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.HomeFilterChip
 import com.wa.beastclient.ui.calling.ActiveCallFloatingBar
@@ -5913,6 +5916,8 @@ private fun ToolsVaultTab(
     var showHideNotifGuide by remember { mutableStateOf(false) }
     var showCallingSetupDialog by remember { mutableStateOf(false) }
     var showAntiCallDialog by remember { mutableStateOf(false) }
+    var showReadPopupScopeDialog by remember { mutableStateOf(false) }
+    var showReadPopupPositionDialog by remember { mutableStateOf(false) }
     var isSyncNotifHidden by remember {
         mutableStateOf(WaRealtimeService.isRealtimeStatusNotificationHidden(context))
     }
@@ -6140,7 +6145,7 @@ private fun ToolsVaultTab(
             matchesSearch("status", "vertical", "bio", "classic", "compact", "chat preview", "peek", "long press", "popup", "seconds", "time format", "clock", "camera", "badges", "separate groups", "channels", "local contact names", "fallback", "phonebook", "prefer", "navigation bar", "bottom bar", "tabs", "customize")
             )
         val showAlertsSection = showCategory(SettingsCategory.ALERTS) && (
-            matchesSearch("notifications", "dm", "group", "preview", "vibrate", "conversation sounds", "chat sounds", "sound", "sync banner", "battery", "unrestricted", "24/7")
+            matchesSearch("notifications", "dm", "group", "preview", "vibrate", "conversation sounds", "chat sounds", "sound", "sync banner", "battery", "unrestricted", "24/7", "read", "pop-up", "popup", "seen", "position")
             )
         val showUpdatesSection = showCategory(SettingsCategory.UPDATES) && (
             matchesSearch("update", "pre-release", "bug", "feature", "feedback", "github", "telegram", "community", "group", "version", "about", "log", "logs", "crash", "diagnostic", "share", "save", "export", "import", "backup", "restore", "json", "settings")
@@ -7314,6 +7319,29 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
+                            icon = Icons.Rounded.DoneAll,
+                            title = stringResource(R.string.settings_read_popup_title),
+                            subtitle = stealth.readPopupScope.title,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_read_popup_title) to
+                                    context.getString(R.string.settings_read_popup_subtitle)
+                            },
+                            onClick = { showReadPopupScopeDialog = true }
+                        )
+                        ExpressiveSegmentedActionRow(
+                            icon = Icons.Rounded.SwapVert,
+                            title = stringResource(R.string.settings_read_popup_position_title),
+                            subtitle = stealth.readPopupPosition.title,
+                            enabled = stealth.readPopupScope != ReadPopupScope.OFF,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_read_popup_position_title) to
+                                    context.getString(R.string.settings_read_popup_position_subtitle)
+                            },
+                            onClick = { showReadPopupPositionDialog = true }
+                        )
+                        ExpressiveSegmentedActionRow(
                             icon = if (isSyncNotifHidden) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
                             title = if (isSyncNotifHidden) appString(R.string.home_persistent_sync_banner) else appString(R.string.home_hide_persistent_sync_banner),
                             subtitle = if (isSyncNotifHidden) {
@@ -7597,6 +7625,26 @@ private fun ToolsVaultTab(
             currentScale = stealth.chatFontScale,
             onSelectScale = { scale -> viewModel.updateGlobalStealth { c -> c.copy(chatFontScale = scale) } },
             onDismiss = { showFontSizeDialog = false }
+        )
+    }
+
+    if (showReadPopupScopeDialog) {
+        SettingsChoiceDialog(
+            title = stringResource(R.string.settings_read_popup_title),
+            options = ReadPopupScope.entries.map { it to it.title },
+            selected = stealth.readPopupScope,
+            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupScope = choice) } },
+            onDismiss = { showReadPopupScopeDialog = false }
+        )
+    }
+
+    if (showReadPopupPositionDialog) {
+        SettingsChoiceDialog(
+            title = stringResource(R.string.settings_read_popup_position_title),
+            options = ReadPopupPosition.entries.map { it to it.title },
+            selected = stealth.readPopupPosition,
+            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupPosition = choice) } },
+            onDismiss = { showReadPopupPositionDialog = false }
         )
     }
 
@@ -8417,4 +8465,60 @@ internal fun resolveTopBarConnectionBadge(
         "CONNECTING", "PAIRING" -> TopBarConnectionBadge(label = appString(R.string.home_linking), tone = TopBarStatusTone.SYNCING)
         else -> TopBarConnectionBadge(label = appString(R.string.home_idle), tone = TopBarStatusTone.IDLE)
     }
+}
+
+/** A small dialog with one radio choice per option, same look as the anti-call mode picker. */
+@Composable
+private fun <T> SettingsChoiceDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalWaColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = {
+            Text(text = title, color = colors.textPrimary, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.forEach { (value, label) ->
+                    val isSelected = value == selected
+                    val choose = {
+                        onSelect(value)
+                        onDismiss()
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(WuppRadius.Medium))
+                            .clickable { choose() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { choose() },
+                            colors = RadioButtonDefaults.colors(selectedColor = colors.brightGreen)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = label,
+                            color = colors.textPrimary,
+                            fontSize = WuppTextSize.Body,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_close), color = colors.brightGreen)
+            }
+        }
+    )
 }

@@ -293,6 +293,10 @@ object Whatsbridge {
     fun getGroupParticipantsJson(groupJid: String): String =
         nativeGetGroupParticipantsJson(groupJid) ?: "[]"
 
+    /** Group members saved on this device only; never asks the server. "[]" if not saved. */
+    fun getCachedGroupParticipantsJson(groupJid: String): String =
+        nativeGetCachedGroupParticipantsJson(groupJid) ?: "[]"
+
     @JvmStatic
     fun hasCachedMediaMeta(messageId: String): Boolean = nativeHasCachedMediaMeta(messageId)
 
@@ -550,6 +554,7 @@ object Whatsbridge {
     private external fun nativeResolveParticipantNamesJson(jidsCsv: String): String?
     private external fun nativeResolveLocalDmAliasesJson(jidsCsv: String): String?
     private external fun nativeGetGroupParticipantsJson(groupJid: String): String?
+    private external fun nativeGetCachedGroupParticipantsJson(groupJid: String): String?
     private external fun nativeHasCachedMediaMeta(messageId: String): Boolean
     private external fun nativeRequestMediaDownload(
         chatJid: String,

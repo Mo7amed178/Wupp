@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### ✨ Features
+- Choose where the "has read your message" pop-up shows (chats and groups, chats only, groups only, or off) and whether it sits at the bottom or the top of the chat, under Settings → Notifications.
+
+### 🛠️ Fixes
+- Your group messages now turn blue only after every member has read them, like the official app, instead of after the first reader (#274).
+
 ## [0.4.4-pre.8] - 2026-12-01
 
 ### ✨ Features

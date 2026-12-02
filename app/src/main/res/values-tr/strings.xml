@@ -1815,4 +1815,14 @@
     <string name="shortcut_unavailable">Bu kısayol artık kullanılamıyor</string>
     <string name="ui_contact_info_add_shortcut">Ana ekrana ekle</string>
     <string name="ui_contact_info_add_shortcut_subtitle">Bu sohbete doğrudan bir kısayol sabitleyin</string>
+    <string name="settings_read_popup_title">Okundu Bildirimi</string>
+    <string name="settings_read_popup_subtitle">Biri mesajınızı okuduğunda bir bildirim gösterir</string>
+    <string name="settings_read_popup_position_title">Bildirim Konumu</string>
+    <string name="settings_read_popup_position_subtitle">Okundu bildiriminin sohbette göründüğü yer</string>
+    <string name="settings_read_popup_scope_both">Sohbetler ve gruplar</string>
+    <string name="settings_read_popup_scope_chats">Yalnızca sohbetler</string>
+    <string name="settings_read_popup_scope_groups">Yalnızca gruplar</string>
+    <string name="settings_read_popup_scope_off">Kapalı</string>
+    <string name="settings_read_popup_position_bottom">Alt</string>
+    <string name="settings_read_popup_position_top">Üst</string>
 </resources>

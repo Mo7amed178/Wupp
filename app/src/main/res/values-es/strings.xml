@@ -1813,4 +1813,14 @@
     <string name="shortcut_unavailable">Este acceso directo ya no está disponible</string>
     <string name="ui_contact_info_add_shortcut">Añadir a la pantalla de inicio</string>
     <string name="ui_contact_info_add_shortcut_subtitle">Fija un acceso directo a este chat</string>
+    <string name="settings_read_popup_title">Aviso de lectura</string>
+    <string name="settings_read_popup_subtitle">Muestra un aviso cuando alguien lee tu mensaje</string>
+    <string name="settings_read_popup_position_title">Posición del aviso</string>
+    <string name="settings_read_popup_position_subtitle">Dónde aparece el aviso de lectura en el chat</string>
+    <string name="settings_read_popup_scope_both">Chats y grupos</string>
+    <string name="settings_read_popup_scope_chats">Solo chats</string>
+    <string name="settings_read_popup_scope_groups">Solo grupos</string>
+    <string name="settings_read_popup_scope_off">Desactivado</string>
+    <string name="settings_read_popup_position_bottom">Abajo</string>
+    <string name="settings_read_popup_position_top">Arriba</string>
 </resources>

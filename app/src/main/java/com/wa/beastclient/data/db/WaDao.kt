@@ -1188,6 +1188,9 @@ interface WaDao {
     @Query("SELECT * FROM group_receipts WHERE message_id = :messageId ORDER BY timestamp DESC")
     fun observeGroupReceipts(messageId: String): Flow<List<GroupReceiptEntity>>
 
+    @Query("SELECT * FROM group_receipts WHERE message_id = :messageId")
+    suspend fun getGroupReceipts(messageId: String): List<GroupReceiptEntity>
+
     @Query("SELECT DISTINCT participant_jid FROM group_receipts WHERE participant_jid LIKE '%@lid' LIMIT :limit")
     suspend fun getDistinctLidGroupReceiptParticipants(limit: Int = 200): List<String>
 
