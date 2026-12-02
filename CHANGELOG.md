@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### ⚡ Improvements
+- "Last seen" under the contact's name in the chat header scrolls sideways when it doesn't fit next to the call buttons, instead of being cut off.
 - The main Settings page is lighter: plain line icons with no colored boxes, slimmer rows and clearer icons.
 - Voice notes are smaller and simpler, with no avatar or colored mic.
 - The attach menu takes about half the space, with one icon style and small one-line quick tools.

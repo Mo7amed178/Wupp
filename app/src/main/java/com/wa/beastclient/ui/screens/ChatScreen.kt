@@ -42,6 +42,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -1937,12 +1938,20 @@ fun ChatScreen(
                                                 else -> ""
                                             }
                                             if (sub.isNotBlank()) {
+                                                // Too long for the space next to the call buttons (e.g. "last seen
+                                                // today at 9:12 AM"): scroll sideways like WhatsApp instead of
+                                                // cutting it off, and keep going (the default stops after 3 passes)
+                                                // with a pause between passes. Short text that fits doesn't move.
                                                 Text(
                                                     text = sub,
                                                     fontSize = WuppTextSize.BodySmall,
                                                     color = if (chat?.isOnline == true && !isChannel && chat?.isGroup != true) colors.brightGreen else colors.textSecondary,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    modifier = Modifier.basicMarquee(
+                                                        iterations = Int.MAX_VALUE,
+                                                        initialDelayMillis = 1_200,
+                                                        repeatDelayMillis = 2_000
+                                                    )
                                                 )
                                             }
                                         }
