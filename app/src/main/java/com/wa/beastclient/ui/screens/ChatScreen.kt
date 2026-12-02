@@ -473,12 +473,20 @@ fun ChatScreen(
         }
         runWithGhostGuardOnly(afterGhost)
     }
+    // Declared here (not further down) so stickers can be sent as a reply too.
+    var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
     val sendStickerWithConfirm: (File) -> Unit = { file ->
         if (stealthConfig.confirmStickerSend) {
             pendingStickerConfirmFile = file
         } else {
             runWithOutboundGuard {
-                viewModel.sendSticker(chatJid, file, allowUnsavedColdStart = allowUnsavedColdStartFlag)
+                viewModel.sendSticker(
+                    chatJid,
+                    file,
+                    allowUnsavedColdStart = allowUnsavedColdStartFlag,
+                    quoted = replyTarget
+                )
+                replyTarget = null
             }
         }
     }
@@ -999,7 +1007,6 @@ fun ChatScreen(
             viewModel.saveChatDraft(chatJid, latestDraftText)
         }
     }
-    var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var ghostMentionEveryone by remember { mutableStateOf(false) }
     // Link preview for the first link in the draft. Fetched from the website itself
     // after a short pause in typing; the user can remove it before sending.
@@ -1284,11 +1291,15 @@ fun ChatScreen(
             try {
                 when {
                     // Keyboard stickers come as WebP: send them as real stickers (#300).
-                    mime.equals("image/webp", ignoreCase = true) ->
-                        viewModel.sendKeyboardSticker(chatJid, uri)
+                    mime.equals("image/webp", ignoreCase = true) -> {
+                        viewModel.sendKeyboardSticker(chatJid, uri, quoted = replyTarget)
+                        replyTarget = null
+                    }
                     // Keyboard GIFs offered as MP4 go out as real looping GIFs.
-                    mime.equals("video/mp4", ignoreCase = true) ->
-                        viewModel.sendKeyboardGifMp4(chatJid, uri)
+                    mime.equals("video/mp4", ignoreCase = true) -> {
+                        viewModel.sendKeyboardGifMp4(chatJid, uri, quoted = replyTarget)
+                        replyTarget = null
+                    }
                     else -> {
                         val staged = viewModel.stageMediaForPreview(uri, mime)
                         if (staged != null) {
@@ -5719,7 +5730,13 @@ fun ChatScreen(
                     onClick = {
                         pendingStickerConfirmFile = null
                         runWithOutboundGuard {
-                            viewModel.sendSticker(chatJid, stickerFile, allowUnsavedColdStart = allowUnsavedColdStartFlag)
+                            viewModel.sendSticker(
+                                chatJid,
+                                stickerFile,
+                                allowUnsavedColdStart = allowUnsavedColdStartFlag,
+                                quoted = replyTarget
+                            )
+                            replyTarget = null
                         }
                     }
                 ) {
