@@ -169,6 +169,7 @@
     <string name="language_spanish">Español (Spanish)</string>
     <string name="language_french">Français (French)</string>
     <string name="language_italian">Italiano (Italian)</string>
+    <string name="language_arabic">العربية (Arabic)</string>
 
     <!-- Settings / Appearance / Looks (#14, #16, #17, #18, #21, #24) -->
     <string name="settings_section_security">SECURITY &amp; LOCK</string>
@@ -1910,4 +1911,7 @@
     <string name="home_chats_hidden">%1$s chats hidden</string>
     <string name="home_follow_device_clock">Follow device (%1$s)</string>
     <string name="link_device_account_switch">%1$s · Switch (%2$s)</string>
+    <string name="home_filter_with_count">%1$s %2$d</string>
+    <string name="chat_preview_deleted_message">Deleted message</string>
+    <string name="chat_preview_waiting_message">Waiting for this message</string>
 </resources>

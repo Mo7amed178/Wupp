@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### ✨ Features
+- Wupp is now available in Arabic, with a right-to-left layout. Pick العربية under Settings → Appearance → App Language.
+
+### 🛠️ Fixes
+- Large titles in joined scripts like Arabic no longer wrap their last letter onto a second line.
+- Chat list previews such as "📷 Photo" now follow the app language, and filter chip counts follow each language's word order.
+
 ## [0.4.4-pre.8] - 2026-12-01
 
 ### ✨ Features

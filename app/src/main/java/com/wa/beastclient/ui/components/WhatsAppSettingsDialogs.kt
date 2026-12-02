@@ -70,6 +70,7 @@ import com.wa.beastclient.ui.theme.LocalWaColors
 import kotlinx.coroutines.launch
 import java.util.Locale
 import com.wa.beastclient.ui.theme.WuppTextSize
+import com.wa.beastclient.ui.theme.tightLetterSpacing
 import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
 import com.wa.beastclient.R
@@ -175,7 +176,7 @@ fun SettingsProfileHeaderCard(
             color = colors.textPrimary,
             fontSize = WuppTextSize.HeadlineLarge,
             fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.4).sp,
+            letterSpacing = tightLetterSpacing(displayName, (-0.4).sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
