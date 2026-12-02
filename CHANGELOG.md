@@ -4,10 +4,12 @@
 
 ### ✨ Features
 - Wupp is now available in Arabic, with a right-to-left layout. Pick العربية under Settings → Appearance → App Language.
+- Choose where the "has read your message" pop-up shows (chats and groups, chats only, groups only, or off) and whether it sits at the bottom or the top of the chat, under Settings → Notifications.
 
 ### 🛠️ Fixes
 - Large titles in joined scripts like Arabic no longer wrap their last letter onto a second line.
 - Chat list previews such as "📷 Photo" now follow the app language, and filter chip counts follow each language's word order.
+- Your group messages now turn blue only after every member has read them, like the official app, instead of after the first reader (#274).
 
 ## [0.4.4-pre.9] - 2026-12-02
 
