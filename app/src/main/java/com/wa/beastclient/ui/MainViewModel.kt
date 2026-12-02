@@ -2250,7 +2250,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendSticker(chatJid: String, stickerFile: File, allowUnsavedColdStart: Boolean = false) {
+    fun sendSticker(
+        chatJid: String,
+        stickerFile: File,
+        allowUnsavedColdStart: Boolean = false,
+        quoted: MessageEntity? = null
+    ) {
         viewModelScope.launch {
             if (!stickerFile.exists() || stickerFile.length() == 0L) {
                 showToast(appString(R.string.main_view_model_sticker_file_not_found))
@@ -2259,6 +2264,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             WaRealtimeService.sendMediaMessage(
                 context = appContext,
                 chatJid = chatJid,
+                quoted = quoted,
                 sourceFile = stickerFile,
                 mimeType = "image/webp",
                 caption = "",
@@ -2320,7 +2326,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     /** Copies a keyboard sticker before the keyboard's read grant is released, then sends it. */
-    suspend fun sendKeyboardSticker(chatJid: String, uri: Uri) {
+    suspend fun sendKeyboardSticker(chatJid: String, uri: Uri, quoted: MessageEntity? = null) {
         val cached = withContext(Dispatchers.IO) { EagerMediaVault.copyUriToCacheFile(appContext, uri, "webp") }
         if (cached == null) {
             showToast(appString(R.string.main_view_model_unable_to_read_selected_file))
@@ -2332,17 +2338,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             mimeType = "image/webp",
             mode = OutboundQualityMode.STICKER
         )
-        sendSticker(chatJid, prepared.file)
+        sendSticker(chatJid, prepared.file, quoted = quoted)
     }
 
     /** Copies a keyboard GIF (MP4) before the read grant is released, then sends it as a GIF. */
-    suspend fun sendKeyboardGifMp4(chatJid: String, uri: Uri) {
+    suspend fun sendKeyboardGifMp4(chatJid: String, uri: Uri, quoted: MessageEntity? = null) {
         val cached = withContext(Dispatchers.IO) { EagerMediaVault.copyUriToCacheFile(appContext, uri, "mp4") }
         if (cached == null) {
             showToast(appString(R.string.main_view_model_unable_to_read_selected_file))
             return
         }
-        sendGifMessage(chatJid, cached)
+        sendGifMessage(chatJid, cached, quoted = quoted)
     }
 
     fun sendStickerFromUri(chatJid: String, uri: Uri, allowUnsavedColdStart: Boolean = false) {

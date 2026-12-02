@@ -8,6 +8,7 @@
 - The attach menu takes about half the space, with one icon style and small one-line quick tools.
 
 ### 🛠️ Fixes
+- Stickers (and stickers or GIFs from the keyboard) sent while replying now go out as a reply instead of on their own.
 - Settings opens at the top again instead of where you last left it.
 - Your app language no longer resets after a restart or update when you use a second account.
 - Video calls recover faster after lost video frames (loss detection never worked before).
