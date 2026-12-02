@@ -165,7 +165,9 @@ internal class CallRecordingWriter(
  */
 class NativeVoipAudioPipeline(
     private val callId: String,
-    private val enhancedAudioEnabled: Boolean = true
+    private val enhancedAudioEnabled: Boolean = true,
+    private val noiseSuppressionEngine: Int = NS_ENGINE_RNNOISE,
+    private val deepFilterModelPath: String? = null
 ) {
     companion object {
         private const val TAG = "NativeVoipAudio"
@@ -306,6 +308,18 @@ class NativeVoipAudioPipeline(
 
     private fun runCaptureLoop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        if (enhancedAudioEnabled) {
+            runCatching {
+                val active = Whatsbridge.configureVoipAudioProcessor(
+                    callId = callId,
+                    nsEngineCode = noiseSuppressionEngine,
+                    deepFilterModelPath = deepFilterModelPath
+                )
+                Log.i(TAG, "Configured VoIP audio DSP (requested=$noiseSuppressionEngine, active=$active)")
+            }.onFailure { t ->
+                Log.w(TAG, "Failed to configure VoIP audio DSP: ${t.message}")
+            }
+        }
         val minBufBytes = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
