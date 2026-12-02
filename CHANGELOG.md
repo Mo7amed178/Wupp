@@ -15,6 +15,7 @@
 - The attach menu takes about half the space, with one icon style and small one-line quick tools.
 
 ### 🛠️ Fixes
+- The names under a group's title in the chat header are now only that group's members, instead of people from other groups or chats you opened.
 - Stickers (and stickers or GIFs from the keyboard) sent while replying now go out as a reply instead of on their own.
 - Chats pinned past the first 3 now show "Unpin" everywhere, so pin and unpin are separate again.
 - Pinned chats no longer unpin themselves after a contact's ID changes, after importing settings, or when the phone is full.
