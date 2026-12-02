@@ -8,6 +8,26 @@
 ### 🛠️ Fixes
 - Your group messages now turn blue only after every member has read them, like the official app, instead of after the first reader (#274).
 
+## [0.4.4-pre.9] - 2026-12-02
+
+### ✨ Features
+- Added six icon packs, including Thread and Pixel, two sets drawn just for Wupp.
+- Added six read receipt styles: Classic, Thread, Dots, Rings, Diamonds and Bars.
+- Added six bubble shapes: Classic, Round, Stack, Leaf, Square and Outline.
+- Added three new Home layouts: Airy, Cards and Editorial.
+- Each theme now brings its own icon pack, receipt style and bubble shape. Pick "Match theme" or choose your own.
+- Every Settings option now has its own icon, drawn in the style of your icon pack.
+- Redesigned the Calls tab with All, Missed and Favorites filters, day headers and repeat calls grouped into one row.
+- Redesigned call entries inside chats so you can tell at a glance what happened and tap to call back.
+
+### ⚡ Improvements
+- Settings rows are lighter and take less space.
+- Removed the Matcha and Deep Sea themes because they looked almost the same as Paper & Ink and Glacier. If you used one, Wupp switches you to the closest match.
+
+### 🛠️ Fixes
+- Fixed a View Once startup crash on Android and isolated View Once account switching so it doesn't leak into Standard mode (#383, #386).
+- Fixed audio-to-video call upgrades, remote video rotation, and native call crash diagnostics (#370, #382).
+
 ## [0.4.4-pre.8] - 2026-12-01
 
 ### ✨ Features

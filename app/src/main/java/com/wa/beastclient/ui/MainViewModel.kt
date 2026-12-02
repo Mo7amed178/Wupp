@@ -327,7 +327,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 UnreadMentionManager.reloadForActiveAccount()
                 _selectedFilter.value = HomeFilterChip.ALL
                 _selectedGroupsFilter.value = HomeFilterChip.ALL
+                _archivedScreenOpen.value = false
+                _archivedScreenGroupFilter.value = null
                 _participantMeta.value = emptyMap()
+                _quotedMsgMeta.value = emptyMap()
                 viewModelScope.launch(Dispatchers.IO) {
                     purgeExpiredStatuses()
                 }
@@ -942,6 +945,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBubbleTails(enabled: Boolean) {
         StealthMatrixManager.updateConfig { it.copy(bubbleTails = enabled) }
+    }
+
+    fun setBubbleStyle(style: com.wa.beastclient.ui.theme.WuppBubbleStyle) {
+        StealthMatrixManager.updateConfig { it.copy(bubbleStyle = style) }
+    }
+
+    fun setTickStyle(style: com.wa.beastclient.ui.theme.WuppTickStyle) {
+        StealthMatrixManager.updateConfig { it.copy(tickStyle = style) }
+    }
+
+    fun setIconPack(pack: com.wa.beastclient.ui.icons.WuppIconPack) {
+        StealthMatrixManager.updateConfig { it.copy(iconPack = pack) }
     }
 
     fun setCustomBubbleColors(outgoingArgb: Long, incomingArgb: Long) {
