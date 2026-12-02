@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -690,28 +692,32 @@ fun WuppTheme(
         }
     }
 
-    val typography = remember(sansFamily) {
+    // Tight letter spacing splits joined letters (Arabic titles wrapped their last letter), so
+    // use normal spacing when the app runs right to left.
+    val rtlUi = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val typography = remember(sansFamily, rtlUi) {
+        fun tight(value: Float) = if (rtlUi) 0.sp else value.sp
         Typography(
             displaySmall = TextStyle(
                 fontFamily = sansFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = WuppTextSize.DisplayLarge,
                 lineHeight = 38.sp,
-                letterSpacing = (-0.4).sp
+                letterSpacing = tight(-0.4f)
             ),
             headlineMedium = TextStyle(
                 fontFamily = sansFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = WuppTextSize.Display,
                 lineHeight = 32.sp,
-                letterSpacing = (-0.3).sp
+                letterSpacing = tight(-0.3f)
             ),
             titleLarge = TextStyle(
                 fontFamily = sansFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = WuppTextSize.HeadlineLarge,
                 lineHeight = 27.sp,
-                letterSpacing = (-0.2).sp
+                letterSpacing = tight(-0.2f)
             ),
             titleMedium = TextStyle(
                 fontFamily = sansFamily,

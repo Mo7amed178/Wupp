@@ -375,6 +375,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import com.wa.beastclient.ui.theme.WuppTextSize
+import com.wa.beastclient.ui.theme.tightLetterSpacing
 import com.wa.beastclient.ui.theme.WuppRadius
 
 /**
@@ -1441,7 +1442,8 @@ fun HomeScreen(
                                 } else {
                                     null
                                 },
-                                letterSpacing = (-0.5).sp
+                                letterSpacing = tightLetterSpacing(titleText, (-0.5).sp),
+                                maxLines = 1
                             )
                             if (currentTab == 0) {
                                 val badge = resolveTopBarConnectionBadge(
@@ -3463,11 +3465,16 @@ private fun ChatsTabContent(
                                             HomeFilterChip.DELETED -> chip.label
                                             HomeFilterChip.EDITED -> chip.label
                                         }
-                                        val chipLabel = when (chip) {
-                                            HomeFilterChip.UNREAD -> if (count > 0) "$baseLabel $count" else baseLabel
-                                            HomeFilterChip.GROUPS -> if (count > 0) "$baseLabel $count" else baseLabel
-                                            HomeFilterChip.LOCKED -> if (count > 0) "$baseLabel $count" else baseLabel
-                                            else -> baseLabel
+                                        // Word/number order comes from the translation (Arabic puts the number first).
+                                        val showCount = count > 0 && (
+                                            chip == HomeFilterChip.UNREAD ||
+                                                chip == HomeFilterChip.GROUPS ||
+                                                chip == HomeFilterChip.LOCKED
+                                            )
+                                        val chipLabel = if (showCount) {
+                                            stringResource(R.string.home_filter_with_count, baseLabel, count)
+                                        } else {
+                                            baseLabel
                                         }
                                         Text(
                                             text = chipLabel,
@@ -3755,6 +3762,32 @@ private fun ChatsTabContent(
     }
 }
 
+/**
+ * WaDao.previewTextFor saves media previews in English ("📷 Photo", "🎤 Voice message (0:12)"…).
+ * Show those fixed words in the app's language. Anything else (captions, real text) is left as is.
+ */
+internal fun localizeStoredPreview(preview: String): String {
+    fun withSuffix(prefix: String, label: String): String? =
+        if (preview.startsWith(prefix)) label + preview.removePrefix(prefix) else null
+    return when (preview) {
+        "📷 Photo" -> appString(R.string.home_photo)
+        "🎥 Video" -> appString(R.string.home_video)
+        "📄 Document" -> appString(R.string.home_document)
+        "💟 Sticker" -> appString(R.string.home_sticker)
+        "📍 Location" -> "📍 " + appString(R.string.chat_location)
+        "📞 Voice call" -> "📞 " + appString(R.string.chat_voice_call)
+        "🚫 Deleted message" -> "🚫 " + appString(R.string.chat_preview_deleted_message)
+        "⏳ Waiting for this message" -> "⏳ " + appString(R.string.chat_preview_waiting_message)
+        "Opened" -> appString(R.string.chat_opened, "")
+        "Opened · Photo" -> appString(R.string.chat_opened, appString(R.string.chat_photo_2))
+        "Opened · Video" -> appString(R.string.chat_opened, appString(R.string.chat_video))
+        "Opened · Voice message" -> appString(R.string.chat_opened, appString(R.string.chat_voice_message))
+        else -> withSuffix("🎤 Voice message", appString(R.string.home_voice_message))
+            ?: withSuffix("🎵 Audio", appString(R.string.home_audio))
+            ?: preview
+    }
+}
+
 internal fun resolveChatSubtitlePreview(chat: ChatEntity): String {
     val isViewOncePreview = chat.lastMessageType.startsWith("VIEW_ONCE") ||
         chat.lastMessagePreview.startsWith("View once")
@@ -3771,12 +3804,17 @@ internal fun resolveChatSubtitlePreview(chat: ChatEntity): String {
     val baseSubtitle = when {
         chat.chatPresence.isNotBlank() -> chat.chatPresence
         isViewOncePreview && !chat.lastMessageIsDeleted -> when {
-            chat.lastMessagePreview.startsWith("Opened") -> chat.lastMessagePreview
-            chat.lastMessageType.endsWith("VIDEO") -> "Video"
+            chat.lastMessagePreview.startsWith("Opened") -> localizeStoredPreview(chat.lastMessagePreview)
+            chat.lastMessageType.endsWith("VIDEO") -> appString(R.string.chat_video_2, "")
             chat.lastMessageType.endsWith("AUDIO") || chat.lastMessageType.endsWith("PTT") -> appString(R.string.full_screen_media_viewer_voice_message)
             else -> appString(R.string.chat_photo)
         }
-        chat.lastMessagePreview.isNotBlank() -> chat.lastMessagePreview
+        chat.lastMessagePreview.isNotBlank() ->
+            if (chat.lastMessageType == "TEXT" && !chat.lastMessageIsDeleted) {
+                chat.lastMessagePreview
+            } else {
+                localizeStoredPreview(chat.lastMessagePreview)
+            }
         else -> fallbackPreview
     }
     val rawSender = chat.lastMessageSenderName.trim()
@@ -5954,16 +5992,17 @@ private fun ToolsVaultTab(
                         color = colors.textPrimary,
                         fontSize = WuppTextSize.Display,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.4).sp
+                        letterSpacing = tightLetterSpacing(selectedCategory.label, (-0.4).sp)
                     )
                 }
             } else {
+                val settingsTitle = stringResource(R.string.nav_settings)
                 Text(
-                    text = stringResource(R.string.nav_settings),
+                    text = settingsTitle,
                     color = colors.textPrimary,
                     fontSize = WuppTextSize.DisplayLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.6).sp
+                    letterSpacing = tightLetterSpacing(settingsTitle, (-0.6).sp)
                 )
             }
             val searchShape = CircleShape
@@ -6798,6 +6837,7 @@ private fun ToolsVaultTab(
                             LocaleHelper.LANG_ES -> stringResource(R.string.language_spanish)
                             LocaleHelper.LANG_FR -> stringResource(R.string.language_french)
                             LocaleHelper.LANG_IT -> stringResource(R.string.language_italian)
+                            LocaleHelper.LANG_AR -> stringResource(R.string.language_arabic)
                             else -> stringResource(R.string.language_system)
                         }
                         val reactionPreview = stealth.quickReactionEmojis
