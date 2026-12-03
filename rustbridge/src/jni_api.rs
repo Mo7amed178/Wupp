@@ -243,6 +243,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendText
     mentions_csv: JString<'a>,
     ghost_typing: jboolean,
     link_preview_json: JString<'a>,
+    forwarding_score: jint,
 ) -> jstring {
     let c = jstr(&mut env, &chat_jid);
     let t = jstr(&mut env, &text);
@@ -264,6 +265,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendText
         &mc,
         ghost_typing != JNI_FALSE,
         &lp,
+        forwarding_score.max(0) as u32,
     )) {
         Ok(id) => new_jstr(&mut env, &id),
         Err(e) => {
@@ -349,6 +351,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendCont
     quoted_id: JString<'a>,
     quoted_sender: JString<'a>,
     quoted_body: JString<'a>,
+    forwarding_score: jint,
 ) -> jstring {
     let c = jstr(&mut env, &chat_jid);
     let dn = jstr(&mut env, &display_name);
@@ -367,6 +370,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendCont
         &qid,
         &qs,
         &qb,
+        forwarding_score.max(0) as u32,
     )) {
         Ok(id) => new_jstr(&mut env, &id),
         Err(e) => {
@@ -389,6 +393,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendLoca
     quoted_id: JString<'a>,
     quoted_sender: JString<'a>,
     quoted_body: JString<'a>,
+    forwarding_score: jint,
 ) -> jstring {
     let c = jstr(&mut env, &chat_jid);
     let nm = jstr(&mut env, &name);
@@ -411,6 +416,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendLoca
         &qid,
         &qs,
         &qb,
+        forwarding_score.max(0) as u32,
     )) {
         Ok(id) => new_jstr(&mut env, &id),
         Err(e) => {
@@ -435,6 +441,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendMedi
     quoted_id: JString<'a>,
     quoted_sender: JString<'a>,
     quoted_body: JString<'a>,
+    forwarding_score: jint,
 ) -> jstring {
     let c = jstr(&mut env, &chat_jid);
     let fp = jstr(&mut env, &file_path);
@@ -462,6 +469,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendMedi
         &qid,
         &qs,
         &qb,
+        forwarding_score.max(0) as u32,
     )) {
         Ok(id) => new_jstr(&mut env, &id),
         Err(e) => {
@@ -500,6 +508,7 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSendGifM
         "",
         "",
         "",
+        0,
     )) {
         Ok(id) => new_jstr(&mut env, &id),
         Err(e) => {

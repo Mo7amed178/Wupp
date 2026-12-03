@@ -429,6 +429,7 @@ pub async fn normalize_message(
     // Only messages that actually carry a label say anything about it. Most messages (plain
     // text in particular) carry no context info at all, which must not wipe a stored label.
     let member_label = extract_member_label(raw_msg, ts_ms);
+    let (is_forwarded, forwarding_score) = extract_forwarded(raw_msg);
 
     // Polls (#443): keep the poll's key here so votes can be read, and hand the options to the app.
     let poll_def = if msg_type == "POLL" { crate::polls::extract_poll(base) } else { None };
@@ -484,6 +485,8 @@ pub async fn normalize_message(
         "quotedSender": quoted_sender,
         "quotedBody": quoted_body,
         "mentionsCsv": mentions_csv,
+        "isForwarded": is_forwarded,
+        "forwardingScore": forwarding_score,
         "memberLabel": member_label.as_ref().map(|(l, _)| l.as_str()).unwrap_or(""),
         "memberLabelTsMs": member_label.as_ref().map(|(_, t)| *t).unwrap_or(0),
         "hasMemberLabel": member_label.is_some(),
@@ -515,6 +518,26 @@ fn extract_text_or_caption(msg: &wa::Message) -> String {
         return c.to_string();
     }
     String::new()
+}
+
+/// Whether this message was forwarded, and how many times (`forwarding_score`).
+fn extract_forwarded(msg: &wa::Message) -> (bool, u32) {
+    match msg.context_info() {
+        Some(ctx) if ctx.is_forwarded == Some(true) => (true, ctx.forwarding_score.unwrap_or(1).max(1)),
+        _ => (false, 0),
+    }
+}
+
+/// Marks an outgoing message as forwarded [forwarding_score] times; 0 leaves it unmarked.
+/// Keeps any context already on the message (ephemeral timer, mentions).
+fn mark_forwarded(message: &mut wa::Message, forwarding_score: u32) {
+    if forwarding_score == 0 {
+        return;
+    }
+    let mut ctx = message.context_info().cloned().unwrap_or_default();
+    ctx.is_forwarded = Some(true);
+    ctx.forwarding_score = Some(forwarding_score);
+    message.set_context_info(ctx);
 }
 
 /// The sender's group member label (the short tag under their name in groups), when this
@@ -1892,6 +1915,7 @@ pub async fn send_text_message(
     mentions_csv: &str,
     ghost_typing: bool,
     link_preview_json: &str,
+    forwarding_score: u32,
 ) -> Result<String, String> {
     let client = runtime
         .client_arc()
@@ -1907,7 +1931,7 @@ pub async fn send_text_message(
         let _ = client.chatstate().send_paused(&to).await;
     }
 
-    let message = build_text_or_extended_message(
+    let mut message = build_text_or_extended_message(
         text,
         quoted_id,
         quoted_sender,
@@ -1915,6 +1939,7 @@ pub async fn send_text_message(
         mentions,
         link_preview,
     );
+    mark_forwarded(&mut message, forwarding_score);
 
     let canonical_to = canonical_jid_str(&to.to_string());
     let eph_secs = runtime.chat_ephemeral_secs(&canonical_to);
@@ -1938,6 +1963,7 @@ pub async fn send_contact_message(
     quoted_id: &str,
     quoted_sender: &str,
     quoted_body: &str,
+    forwarding_score: u32,
 ) -> Result<String, String> {
     let client = runtime
         .client_arc()
@@ -1970,6 +1996,7 @@ pub async fn send_contact_message(
 
     let mut message = wa::Message::default();
     message.contact_message = MessageField::some(contact);
+    mark_forwarded(&mut message, forwarding_score);
 
     let canonical_to = canonical_jid_str(&to.to_string());
     let eph_secs = runtime.chat_ephemeral_secs(&canonical_to);
@@ -1996,6 +2023,7 @@ pub async fn send_location_message(
     quoted_id: &str,
     quoted_sender: &str,
     quoted_body: &str,
+    forwarding_score: u32,
 ) -> Result<String, String> {
     let client = runtime
         .client_arc()
@@ -2040,6 +2068,7 @@ pub async fn send_location_message(
 
     let mut message = wa::Message::default();
     message.location_message = MessageField::some(loc);
+    mark_forwarded(&mut message, forwarding_score);
 
     let canonical_to = canonical_jid_str(&to.to_string());
     let eph_secs = runtime.chat_ephemeral_secs(&canonical_to);
@@ -2157,6 +2186,7 @@ pub async fn send_media_message(
     quoted_id: &str,
     quoted_sender: &str,
     quoted_body: &str,
+    forwarding_score: u32,
 ) -> Result<String, String> {
     let client = runtime
         .client_arc()
@@ -2350,6 +2380,7 @@ pub async fn send_media_message(
         }
     }
 
+    mark_forwarded(&mut message, forwarding_score);
     let final_message = if is_view_once_out && matches!(media_type, MediaType::Audio | MediaType::Ptt) {
         let mut fpm = wa::message::FutureProofMessage::default();
         fpm.message = MessageField::from_box(Box::new(message));

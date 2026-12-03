@@ -1798,7 +1798,9 @@ interface WaDao {
                     linkThumbPath = effectiveMessage.linkThumbPath.ifBlank { existing.linkThumbPath },
                     mediaWidth = effectiveMessage.mediaWidth.takeIf { it > 0 } ?: existing.mediaWidth,
                     mediaHeight = effectiveMessage.mediaHeight.takeIf { it > 0 } ?: existing.mediaHeight,
-                    hasHdCopy = effectiveMessage.hasHdCopy || existing.hasHdCopy
+                    hasHdCopy = effectiveMessage.hasHdCopy || existing.hasHdCopy,
+                    isForwarded = effectiveMessage.isForwarded || existing.isForwarded,
+                    forwardingScore = maxOf(effectiveMessage.forwardingScore, existing.forwardingScore)
                 )
             )
         } else {

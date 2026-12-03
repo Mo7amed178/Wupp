@@ -2102,4 +2102,8 @@
     <string name="username_found">Encontrado: %1$s</string>
     <string name="username_open_chat">Abrir chat</string>
     <string name="username_search">Buscar</string>
+    <string name="chat_forwarded">Reenviado</string>
+    <string name="chat_forwarded_many_times">Reenviado muchas veces</string>
+    <string name="home_hide_forwarded_flag">Ocultar etiqueta de reenviado</string>
+    <string name="home_hide_forwarded_flag_info">Si está activado, los mensajes que reenvías desde Wupp se envían como mensajes nuevos y quienes los reciben no ven \"Reenviado\". Si está desactivado, muestran \"Reenviado\", como en WhatsApp.</string>
 </resources>

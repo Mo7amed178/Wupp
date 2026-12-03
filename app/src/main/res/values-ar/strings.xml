@@ -2088,4 +2088,8 @@
     <string name="username_found">تم العثور على: %1$s</string>
     <string name="username_open_chat">فتح الدردشة</string>
     <string name="username_search">بحث</string>
+    <string name="chat_forwarded">معاد توجيهها</string>
+    <string name="chat_forwarded_many_times">معاد توجيهها مرات عديدة</string>
+    <string name="home_hide_forwarded_flag">إخفاء علامة إعادة التوجيه</string>
+    <string name="home_hide_forwarded_flag_info">عند التشغيل، تُرسل الرسائل التي تعيد توجيهها من Wupp كرسائل جديدة، فلا يرى المستلمون علامة \"معاد توجيهها\". عند الإيقاف، تظهر العلامة مثل واتساب.</string>
 </resources>

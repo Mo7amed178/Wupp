@@ -144,7 +144,8 @@ object Whatsbridge {
         quotedBody: String,
         mentionsCsv: String,
         ghostTyping: Boolean,
-        linkPreviewJson: String = ""
+        linkPreviewJson: String = "",
+        forwardingScore: Int = 0
     ): String = nativeSendTextMessage(
         chatJid,
         text,
@@ -153,7 +154,8 @@ object Whatsbridge {
         quotedBody,
         mentionsCsv,
         ghostTyping,
-        linkPreviewJson
+        linkPreviewJson,
+        forwardingScore
     ).orEmpty()
 
     /** Sends a poll (#443). [optionsJson] is a JSON array of option names. Returns the message id. */
@@ -176,14 +178,16 @@ object Whatsbridge {
         vcard: String,
         quotedId: String = "",
         quotedSender: String = "",
-        quotedBody: String = ""
+        quotedBody: String = "",
+        forwardingScore: Int = 0
     ): String = nativeSendContactMessage(
         chatJid,
         displayName,
         vcard,
         quotedId,
         quotedSender,
-        quotedBody
+        quotedBody,
+        forwardingScore
     ).orEmpty()
 
     @JvmStatic
@@ -196,7 +200,8 @@ object Whatsbridge {
         url: String = "",
         quotedId: String = "",
         quotedSender: String = "",
-        quotedBody: String = ""
+        quotedBody: String = "",
+        forwardingScore: Int = 0
     ): String = nativeSendLocationMessage(
         chatJid,
         latitude,
@@ -206,7 +211,8 @@ object Whatsbridge {
         url,
         quotedId,
         quotedSender,
-        quotedBody
+        quotedBody,
+        forwardingScore
     ).orEmpty()
 
     @JvmStatic
@@ -221,7 +227,8 @@ object Whatsbridge {
         waveformCsv: String,
         quotedId: String = "",
         quotedSender: String = "",
-        quotedBody: String = ""
+        quotedBody: String = "",
+        forwardingScore: Int = 0
     ): String = nativeSendMediaMessage(
         chatJid,
         filePath,
@@ -233,7 +240,8 @@ object Whatsbridge {
         waveformCsv,
         quotedId,
         quotedSender,
-        quotedBody
+        quotedBody,
+        forwardingScore
     ).orEmpty()
 
     @JvmStatic
@@ -517,7 +525,8 @@ object Whatsbridge {
         quotedBody: String,
         mentionsCsv: String,
         ghostTyping: Boolean,
-        linkPreviewJson: String
+        linkPreviewJson: String,
+        forwardingScore: Int
     ): String?
     private external fun nativeSendPoll(chatJid: String, question: String, optionsJson: String, multipleAnswers: Boolean): String?
     private external fun nativeVotePoll(pollId: String, optionsJson: String): String?
@@ -529,7 +538,8 @@ object Whatsbridge {
         vcard: String,
         quotedId: String,
         quotedSender: String,
-        quotedBody: String
+        quotedBody: String,
+        forwardingScore: Int
     ): String?
 
     private external fun nativeSendLocationMessage(
@@ -541,7 +551,8 @@ object Whatsbridge {
         url: String,
         quotedId: String,
         quotedSender: String,
-        quotedBody: String
+        quotedBody: String,
+        forwardingScore: Int
     ): String?
     private external fun nativeSendMediaMessage(
         chatJid: String,
@@ -554,7 +565,8 @@ object Whatsbridge {
         waveformCsv: String,
         quotedId: String,
         quotedSender: String,
-        quotedBody: String
+        quotedBody: String,
+        forwardingScore: Int
     ): String?
     private external fun nativeSendGifMessage(
         chatJid: String,

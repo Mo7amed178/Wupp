@@ -26,7 +26,7 @@ import java.io.File
         PollVoteEntity::class,
         ContactUsernameEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class WaUiDatabase : RoomDatabase() {
@@ -176,6 +176,14 @@ abstract class WaUiDatabase : RoomDatabase() {
             }
         }
 
+        /** Forwarded label: whether a message was forwarded and how many times. */
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN is_forwarded INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE messages ADD COLUMN forwarding_score INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): WaUiDatabase {
             AccountManager.init(context)
             return INSTANCE ?: synchronized(this) {
@@ -196,7 +204,8 @@ abstract class WaUiDatabase : RoomDatabase() {
                         MIGRATION_9_10,
                         MIGRATION_10_11,
                         MIGRATION_11_12,
-                        MIGRATION_12_13
+                        MIGRATION_12_13,
+                        MIGRATION_13_14
                     )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addCallback(object : Callback() {

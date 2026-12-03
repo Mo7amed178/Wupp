@@ -2097,4 +2097,8 @@
     <string name="username_found">Bulundu: %1$s</string>
     <string name="username_open_chat">Sohbeti aç</string>
     <string name="username_search">Ara</string>
+    <string name="chat_forwarded">İletildi</string>
+    <string name="chat_forwarded_many_times">Birçok kez iletildi</string>
+    <string name="home_hide_forwarded_flag">İletildi etiketini gizle</string>
+    <string name="home_hide_forwarded_flag_info">Açıkken, Wupp\'tan ilettiğin mesajlar yeni mesaj olarak gönderilir ve alıcılar \"İletildi\" etiketini görmez. Kapalıyken WhatsApp\'taki gibi \"İletildi\" görünür.</string>
 </resources>

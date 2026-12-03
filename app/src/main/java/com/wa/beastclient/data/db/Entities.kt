@@ -181,7 +181,13 @@ data class MessageEntity(
     val mediaHeight: Int = 0,
     /** WhatsApp also delivered an HD copy of this photo/video (hidden as a duplicate, #412). */
     @ColumnInfo(name = "has_hd_copy", defaultValue = "0")
-    val hasHdCopy: Boolean = false
+    val hasHdCopy: Boolean = false,
+    /** WhatsApp marked this message as forwarded. */
+    @ColumnInfo(name = "is_forwarded", defaultValue = "0")
+    val isForwarded: Boolean = false,
+    /** How many times it was forwarded; 5 or more shows "Forwarded many times". */
+    @ColumnInfo(name = "forwarding_score", defaultValue = "0")
+    val forwardingScore: Int = 0
 )
 
 @Fts4(contentEntity = MessageEntity::class)
