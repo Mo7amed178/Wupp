@@ -295,6 +295,7 @@ import com.wa.beastclient.ui.components.ForwardMessageDialog
 import com.wa.beastclient.ui.components.FullScreenMediaViewer
 import com.wa.beastclient.ui.components.InAppPdfViewerDialog
 import com.wa.beastclient.ui.components.InlineTimestampMessage
+import com.wa.beastclient.ui.components.jumboEmojiCount
 import com.wa.beastclient.ui.components.LocationMessageCard
 import com.wa.beastclient.ui.components.MessageHistorySheet
 import com.wa.beastclient.ui.components.ShareLocationSheet
@@ -6410,14 +6411,24 @@ private fun MessageBubbleRow(
         msg.body.isBlank() &&
         msg.quotedId.isNullOrBlank() &&
         !(isGroup && !effectiveOutgoing && showSenderHeader)
+    // One to three emoji and nothing else: drawn big with no bubble behind them, like WhatsApp.
+    // In groups the sender name sits above them with no bubble, as for stickers. A reply keeps
+    // the bubble so the quoted message has a card (the emoji are still big).
+    val isBareJumboEmoji = !isChannel &&
+        msg.msgType == "TEXT" &&
+        !msg.isDeletedBySender &&
+        msg.quotedId.isNullOrBlank() &&
+        msg.linkUrl.isBlank() &&
+        msg.mentionsCsv.isBlank() &&
+        remember(msg.body) { jumboEmojiCount(msg.body) > 0 }
     val bubbleStyle = com.wa.beastclient.ui.theme.LocalWuppBubbleStyle.current
     val classicBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC ||
         bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.AUTO
-    val outlineBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.OUTLINE && !isSticker && !isChannel
+    val outlineBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.OUTLINE && !isSticker && !isBareJumboEmoji && !isChannel
     // Only the classic style draws a tail; the others keep the same footprint without one.
     val drawTail = showTail && classicBubbles
     val bubbleColor = when {
-        isSticker -> Color.Transparent
+        isSticker || isBareJumboEmoji -> Color.Transparent
         outlineBubbles && isBareMedia -> Color.Transparent
         outlineBubbles -> colors.chatCanvas.copy(alpha = 0.88f)
         effectiveOutgoing -> colors.outgoingBubble
@@ -6429,7 +6440,7 @@ private fun MessageBubbleRow(
         else -> colors.textSecondary.copy(alpha = 0.38f)
     }
     val shape = when {
-        isSticker -> RoundedCornerShape(0.dp)
+        isSticker || isBareJumboEmoji -> RoundedCornerShape(0.dp)
         isChannel -> RoundedCornerShape(WuppRadius.Medium)
         else -> styledBubbleShape(
             style = bubbleStyle,
@@ -6498,18 +6509,21 @@ private fun MessageBubbleRow(
     val tailOffsetDp = 5.5.dp
     val sideStartPad = when {
         isSticker -> 0.dp
+        isBareJumboEmoji -> 2.dp
         isMediaCard || isLocationCard -> if (!isChannel && drawTail && !effectiveOutgoing) 8.5.dp else 3.dp
         isDocCard || isContactCard -> if (!isChannel && drawTail && !effectiveOutgoing) 11.5.dp else 6.dp
         else -> if (!isChannel && drawTail && !effectiveOutgoing) 15.5.dp else 10.dp
     }
     val sideEndPad = when {
         isSticker -> 0.dp
+        isBareJumboEmoji -> 2.dp
         isMediaCard || isLocationCard -> if (!isChannel && drawTail && effectiveOutgoing) 8.5.dp else 3.dp
         isDocCard || isContactCard -> if (!isChannel && drawTail && effectiveOutgoing) 11.5.dp else 6.dp
         else -> if (!isChannel && drawTail && effectiveOutgoing) 15.5.dp else 10.dp
     }
     val topBottomPad = when {
         isSticker -> 0.dp
+        isBareJumboEmoji -> 2.dp
         isMediaCard || isLocationCard -> 3.dp
         isDocCard || isContactCard -> 5.dp
         else -> 6.dp
@@ -6523,8 +6537,8 @@ private fun MessageBubbleRow(
         else -> 305.dp
     }
     val showGroupGutter = isGroup && !effectiveOutgoing
-    val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
-    val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
+    val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
+    val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
 
     Row(
         modifier = Modifier
@@ -7644,7 +7658,8 @@ private fun MessageBubbleRow(
                         InlineTimestampMessage(
                             msg = msg,
                             showDeletedBadge = false,
-                            mentionDisplayResolver = mentionDisplayResolver
+                            mentionDisplayResolver = mentionDisplayResolver,
+                            bareEmoji = isBareJumboEmoji
                         )
                     }
                 }

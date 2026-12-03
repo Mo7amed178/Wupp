@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.Layout
@@ -123,7 +124,9 @@ fun InlineTimestampMessage(
     msg: MessageEntity,
     modifier: Modifier = Modifier,
     showDeletedBadge: Boolean = true,
-    mentionDisplayResolver: ((String) -> String?)? = null
+    mentionDisplayResolver: ((String) -> String?)? = null,
+    /** The bubble behind this message is hidden, so the time and ticks get their own small pill. */
+    bareEmoji: Boolean = false
 ) {
     val colors = LocalWaColors.current
     val showSeconds = LocalWuppShowSeconds.current
@@ -152,6 +155,41 @@ fun InlineTimestampMessage(
         )
     }
 
+    // A text of one to three emoji and nothing else is drawn big, like WhatsApp.
+    val jumboCount = androidx.compose.runtime.remember(displayText, msg.msgType, msg.isDeletedBySender, msg.linkUrl) {
+        if (msg.msgType == "TEXT" && !msg.isDeletedBySender && msg.linkUrl.isBlank()) {
+            jumboEmojiCount(displayText)
+        } else {
+            0
+        }
+    }
+
+    if (bareEmoji && jumboCount > 0) {
+        Column(modifier = modifier, horizontalAlignment = Alignment.End) {
+            Text(
+                text = displayText.trim(),
+                fontSize = (jumboEmojiFontSizeSp(jumboCount) * fontScale).sp,
+                lineHeight = (jumboEmojiFontSizeSp(jumboCount) * 1.2f * fontScale).sp
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(WuppRadius.Small))
+                    .background(if (msg.isFromMe) colors.outgoingBubble else colors.incomingBubble)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                MessageMetaCluster(
+                    timeText = timeText,
+                    isEdited = msg.isEdited,
+                    isEphemeral = msg.isEphemeral,
+                    isFromMe = msg.isFromMe,
+                    deliveryStatus = msg.deliveryStatus,
+                    isPinned = msg.isPinned
+                )
+            }
+        }
+        return
+    }
+
     Column(modifier = modifier) {
         if (showDeletedBadge && msg.isDeletedBySender) {
             DeletedTimestampBadge(
@@ -178,8 +216,8 @@ fun InlineTimestampMessage(
                     Text(
                         text = styledText,
                         color = colors.textPrimary,
-                        fontSize = (15.5f * fontScale).sp,
-                        lineHeight = (20.5f * fontScale).sp,
+                        fontSize = if (jumboCount > 0) (jumboEmojiFontSizeSp(jumboCount) * fontScale).sp else (15.5f * fontScale).sp,
+                        lineHeight = if (jumboCount > 0) (jumboEmojiFontSizeSp(jumboCount) * 1.2f * fontScale).sp else (20.5f * fontScale).sp,
                         // Auto: pick LTR/RTL from the message's own first strong character.
                         // Right-to-left / Left-to-right: the chat's setting wins, which also
                         // moves the lines to that side inside the bubble.
