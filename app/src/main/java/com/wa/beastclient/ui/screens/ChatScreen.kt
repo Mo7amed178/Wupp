@@ -1891,22 +1891,22 @@ fun ChatScreen(
                                     // Only this group's own members. participantMeta is a cache shared by every chat
                                     // you open, so listing all of it showed people from other groups and from
                                     // private chats you had visited.
-                                    val groupMembersSubtitle = remember(
-                                        chat?.isGroup,
-                                        isChannel,
-                                        groupMembers,
-                                        participantMeta,
-                                        chatsByJid,
-                                        senderPushByJid,
-                                        bridgeStatus.ownJid,
-                                        bridgeStatus.ownLid
-                                    ) {
+                                    // Built off the UI thread: big groups have hundreds of members, and this
+                                    // re-runs whenever any chat or name changes. The old text stays shown meanwhile.
+                                    val headerIsGroup = chat?.isGroup == true
+                                    val headerHidesNames = stealthConfig.hidesNamesIn(chatJid)
+                                    val buildGroupMembersSubtitle: () -> String = {
                                         val members = groupMembers
                                             .map { ParticipantDisplayResolver.stripDevice(it) }
                                             .filter { it.isNotBlank() }
                                             .distinct()
+                                        // Index members' alternate ids once instead of scanning participantMeta per member.
+                                        val metaByAlt = HashMap<String, ResolvedParticipantUi>()
+                                        participantMeta.values.forEach { m ->
+                                            if (m.altJid.isNotEmpty()) metaByAlt.putIfAbsent(m.altJid, m)
+                                        }
                                         fun metaFor(jid: String): ResolvedParticipantUi? =
-                                            participantMeta[jid] ?: participantMeta.values.firstOrNull { it.altJid == jid }
+                                            participantMeta[jid] ?: metaByAlt[jid]
                                         fun isSelfMember(jid: String): Boolean {
                                             val meta = metaFor(jid)
                                             return meta?.isSelf == true ||
@@ -1918,9 +1918,9 @@ fun ChatScreen(
                                                     lidToPn = WaRealtimeService.persistedLidToPn
                                                 )
                                         }
-                                        if (chat?.isGroup != true || isChannel || members.isEmpty()) {
+                                        if (!headerIsGroup || isChannel || members.isEmpty()) {
                                             ""
-                                        } else if (stealthConfig.hidesNamesIn(chatJid)) {
+                                        } else if (headerHidesNames) {
                                             appString(R.string.chat_participants, members.size)
                                         } else {
                                             val others = members
@@ -1948,6 +1948,20 @@ fun ChatScreen(
                                             val allNames = if (hasSelf) others + appString(R.string.ui_call_you) else others
                                             allNames.joinToString(", ")
                                         }
+                                    }
+                                    val groupMembersSubtitle by produceState(
+                                        initialValue = "",
+                                        headerIsGroup,
+                                        headerHidesNames,
+                                        isChannel,
+                                        groupMembers,
+                                        participantMeta,
+                                        chatsByJid,
+                                        senderPushByJid,
+                                        bridgeStatus.ownJid,
+                                        bridgeStatus.ownLid
+                                    ) {
+                                        value = withContext(Dispatchers.Default) { buildGroupMembersSubtitle() }
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         val presence = chat?.chatPresence.orEmpty()
