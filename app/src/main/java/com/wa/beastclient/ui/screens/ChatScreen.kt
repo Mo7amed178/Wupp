@@ -1928,21 +1928,33 @@ fun ChatScreen(
                                                 .filter { !isSelfMember(it) }
                                                 .map { jid ->
                                                     val p = metaFor(jid)
-                                                    val resolved = resolveSenderDisplayInfo(
+                                                    resolveSenderDisplayInfo(
                                                         rawJidOrText = jid,
                                                         explicitName = p?.let { it.savedName.ifBlank { it.pushName } }.orEmpty(),
                                                         isSelf = false,
                                                         participantMeta = participantMeta,
                                                         chatsByJid = chatsByJid,
                                                         senderPushByJid = senderPushByJid
-                                                    ).primary.removePrefix("~ ").trim()
-                                                    resolved.substringBefore(" ")
-                                                        .ifBlank { resolved }
+                                                    ).primary.trim()
                                                 }
-                                                .filter { it.isNotBlank() && !it.startsWith("User ·") }
-                                                .distinct()
-                                                .sortedBy { it.lowercase(Locale.getDefault()) }
-                                                .take(8)
+                                                // Full names, one per member: two people can share a first
+                                                // name or even a whole name, so names are never merged. The
+                                                // header scrolls, so every member is listed.
+                                                // Like WhatsApp: saved contacts first, then unsaved people
+                                                // by their WhatsApp name ("~ Name"), then bare numbers.
+                                                .filter { it.isNotBlank() && !it.startsWith("~ User") }
+                                                .sortedWith(
+                                                    compareBy<String>(
+                                                        { name ->
+                                                            when {
+                                                                name.startsWith("~") -> 1
+                                                                name.startsWith("+") -> 2
+                                                                else -> 0
+                                                            }
+                                                        },
+                                                        { it.lowercase(Locale.getDefault()) }
+                                                    )
+                                                )
                                                 .toList()
                                             val hasSelf = members.any { isSelfMember(it) }
                                             val allNames = if (hasSelf) others + appString(R.string.ui_call_you) else others

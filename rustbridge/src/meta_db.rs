@@ -364,7 +364,10 @@ pub async fn get_contact_meta(shared: &SharedSqlite, jid_or_lid: &str) -> Option
         .read(move |conn| {
             diesel::sql_query(
                 "SELECT jid, lid, full_name, push_name, business_name
-                 FROM wa_contacts WHERE jid = ?1 OR lid = ?1 LIMIT 1",
+                 FROM wa_contacts WHERE jid = ?1 OR lid = ?1
+                 ORDER BY (full_name != '' OR push_name != '' OR business_name != '') DESC,
+                          updated_at DESC
+                 LIMIT 1",
             )
             .bind::<Text, _>(key)
             .get_result::<ContactMetaRow>(conn)
