@@ -824,11 +824,19 @@ pub async fn resolve_participant_names_json(runtime: &BridgeRuntime, jids_csv: &
         }
 
         if let Some(ref sdb) = shared {
-            let meta_opt = match get_contact_meta(sdb, &key).await {
-                Some(r) => Some(r),
-                None if !alt_jid.is_empty() => get_contact_meta(sdb, &alt_jid).await,
-                None => None,
+            // A person can have two rows (one under the phone JID, one under the LID).
+            // If the first has no name, try the other before giving up.
+            let has_name = |r: &crate::meta_db::ContactMetaRow| {
+                !r.full_name.is_empty() || !r.push_name.is_empty() || !r.business_name.is_empty()
             };
+            let mut meta_opt = get_contact_meta(sdb, &key).await;
+            if !alt_jid.is_empty() && !meta_opt.as_ref().map(|r| has_name(r)).unwrap_or(false) {
+                if let Some(alt_row) = get_contact_meta(sdb, &alt_jid).await {
+                    if meta_opt.is_none() || has_name(&alt_row) {
+                        meta_opt = Some(alt_row);
+                    }
+                }
+            }
             if let Some(row) = meta_opt {
                 if !row.full_name.is_empty() {
                     saved_name = row.full_name;

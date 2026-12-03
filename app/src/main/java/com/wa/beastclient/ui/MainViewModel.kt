@@ -3200,9 +3200,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     existing.phone.isBlank()
             }
             .distinct()
-            .take(80)
             .toList()
         if (missing.isEmpty()) return
+        // Large groups have hundreds of members: look them up 80 at a time instead of
+        // dropping everyone after the first 80 (they stayed as bare numbers).
+        missing.chunked(80).forEach { resolveParticipantChunk(it) }
+    }
+
+    private fun resolveParticipantChunk(missing: List<String>) {
         viewModelScope.launch(Dispatchers.IO) {
             val raw = WaRealtimeService.resolveParticipantNamesJson(missing.joinToString(","))
             val obj = runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
