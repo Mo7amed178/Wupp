@@ -2,6 +2,16 @@
 
 ## [1.1.1-pre.5] - 2026-12-04
 
+### ✨ New
+- Sticker size slider in Settings › Chats.
+- Message bar options: put the camera on the left, or the attach button inside the message box.
+- Long-press New chat to jump to your locked chats.
+- Edit contact from a contact's info page. The new name shows in Wupp right away.
+- Delete downloaded media for one chat or all chats. The messages stay and can be downloaded again.
+- "Select text" in a message's More menu, to copy just part of a long message.
+- Optional bubble tail at the top of the first message in a row.
+- Replies under an announcement now show who replied.
+
 ### ⚡ Improvements
 - When you swipe between tabs, the title and the tab bar highlight now move with your finger.
 - Chats open fully ready: saved names, the unread line and the admins-only bar are there from the start.
@@ -10,6 +20,9 @@
 - The tab bar is easier to read over busy screens.
 
 ### 🐛 Fixes
+- The Home wallpaper now covers the top bar, search bar and archived row.
+- The chat keeps your place while Meta AI writes a long answer.
+- The text size slider no longer goes past sizes that do nothing.
 - Settings no longer shows its title twice or jumps when you swipe to it.
 - The unread number on the Chats tab now matches the Unread filter.
 - Call filter buttons fade at the edge instead of getting cut off mid-word.

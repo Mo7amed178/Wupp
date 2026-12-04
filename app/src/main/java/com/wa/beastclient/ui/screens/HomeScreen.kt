@@ -257,6 +257,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.foundation.interaction.PressInteraction
+import kotlinx.coroutines.Job
 import com.wa.beastclient.BuildConfig
 import com.wa.beastclient.R
 import com.wa.beastclient.core.calling.CallStateManager
@@ -301,6 +305,8 @@ import com.wa.beastclient.ui.components.CallLogRow
 import com.wa.beastclient.ui.components.callLogDayLabel
 import com.wa.beastclient.ui.components.groupCallLogs
 import com.wa.beastclient.ui.components.HomeWallpaperLayer
+import com.wa.beastclient.ui.components.LocalHomeWallpaperOn
+import androidx.compose.runtime.CompositionLocalProvider
 import com.wa.beastclient.ui.components.parseCallLog
 import com.wa.beastclient.ui.components.DiagnosticsLogsDialog
 import com.wa.beastclient.ui.components.ExpressiveIconBadge
@@ -778,6 +784,19 @@ fun HomeScreen(
             }
         }
     }
+    // #468: long-press on New chat jumps to Locked chats (after the usual unlock). Not when a
+    // secret code hides them, since a long-press would give away that they exist.
+    val openLockedChatsFromNewChat: () -> Unit = {
+        if (!appLockConfig.hasSecretCode) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            requestRevealLockedChats()
+            if (currentTab == 4 && stealth.separateGroupsAndChats) {
+                viewModel.selectGroupsFilter(HomeFilterChip.LOCKED)
+            } else {
+                viewModel.selectFilter(HomeFilterChip.LOCKED)
+            }
+        }
+    }
 
     val selectedChats = remember(chatSelectionState, allChats, chats, groupsChats, allArchivedThreads, localPins) {
         val merged = applyLocalPins(
@@ -931,12 +950,15 @@ fun HomeScreen(
         )
     }
     var showHomeAppearanceSheet by remember { mutableStateOf(false) }
+    // With a Home wallpaper the picture runs under the top bar too, so the bar goes see-through (#461).
+    val homeWallpaperOn = stealth.homeWallpaperUri.startsWith("file:")
 
+    CompositionLocalProvider(LocalHomeWallpaperOn provides homeWallpaperOn) {
     Scaffold(
         containerColor = effectiveAppSurface,
         topBar = {
             val motionScheme = MaterialTheme.motionScheme
-            Column(modifier = Modifier.background(colors.appSurface)) {
+            Column(modifier = Modifier.background(if (homeWallpaperOn) Color.Transparent else colors.appSurface)) {
                 val selectionTabActive = chromeTab in listOf(0, 1, 2, 4, 6)
                 val topBarState = when {
                     settingsScreenOpen -> 4
@@ -1220,7 +1242,7 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(effectiveAppSurface)
+                        .background(if (homeWallpaperOn) Color.Transparent else effectiveAppSurface)
                         .statusBarsPadding()
                         .padding(
                             horizontal = 16.dp,
@@ -1442,7 +1464,11 @@ fun HomeScreen(
                                                 .size(34.dp)
                                                 .clip(CircleShape)
                                                 .background(homeAccent)
-                                                .clickable { showQuickContactPicker = true },
+                                                .combinedClickable(
+                                                    onClick = { showQuickContactPicker = true },
+                                                    onLongClick = openLockedChatsFromNewChat,
+                                                    onLongClickLabel = appString(R.string.home_open_locked_chats)
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
@@ -1665,9 +1691,16 @@ fun HomeScreen(
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.EXTENDED_PILL ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH)
             if (showFab) {
+                val newChatFabInteraction = remember { MutableInteractionSource() }
+                val onNewChatFabClick = rememberFabClickWithLongPress(
+                    interactionSource = newChatFabInteraction,
+                    onLongPress = openLockedChatsFromNewChat,
+                    onClick = { showQuickContactPicker = true }
+                )
                 if (homeAppearance.newChatButtonStyle == HomeNewChatStyle.EXTENDED_PILL) {
                     ExtendedFloatingActionButton(
-                        onClick = { showQuickContactPicker = true },
+                        onClick = onNewChatFabClick,
+                        interactionSource = newChatFabInteraction,
                         containerColor = homeAccent,
                         contentColor = homeAccent.contrastingContentColor(),
                         shape = RoundedCornerShape(WuppRadius.XLarge),
@@ -1695,7 +1728,8 @@ fun HomeScreen(
                             }
                         }
                         FloatingActionButton(
-                            onClick = { showQuickContactPicker = true },
+                            onClick = onNewChatFabClick,
+                            interactionSource = newChatFabInteraction,
                             containerColor = homeAccent,
                             contentColor = homeAccent.contrastingContentColor(),
                             shape = RoundedCornerShape(WuppRadius.XLarge)
@@ -1821,11 +1855,10 @@ fun HomeScreen(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
-        ) {
+        // The background and wallpaper fill the whole screen, under the top bar as well;
+        // only the content below starts under the bar (#461).
+        val contentTopPad = innerPadding.calculateTopPadding()
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1836,7 +1869,7 @@ fun HomeScreen(
                     )
             ) {
                 // Optional picture behind the lists, darkened and blurred to taste (#388).
-                if (stealth.homeWallpaperUri.startsWith("file:")) {
+                if (homeWallpaperOn) {
                     HomeWallpaperLayer(stealth.homeWallpaperUri, stealth.homeWallpaperDim, stealth.homeWallpaperBlur)
                 }
                 val tabOrder = activeTabOrder
@@ -1872,7 +1905,7 @@ fun HomeScreen(
                     }
                 }
 
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
                     ActiveCallFloatingBar()
                     HorizontalPager(
                         state = pagerState,
@@ -2019,6 +2052,7 @@ fun HomeScreen(
 
             AnimatedVisibility(
                 visible = settingsScreenOpen,
+                modifier = Modifier.padding(top = contentTopPad),
                 enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
                 exit = if (isReducedMotion) fadeOut() else slideOutHorizontally { it } + fadeOut()
             ) {
@@ -2033,6 +2067,7 @@ fun HomeScreen(
 
             AnimatedVisibility(
                 visible = archivedScreenOpen,
+                modifier = Modifier.padding(top = contentTopPad),
                 enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
                 exit = if (isReducedMotion) fadeOut() else slideOutHorizontally { it } + fadeOut()
             ) {
@@ -2062,6 +2097,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(top = contentTopPad)
                     .onGloballyPositioned { coords ->
                         overlayOriginInRoot = coords.positionInRoot()
                         overlaySizePx = coords.size
@@ -2106,6 +2142,7 @@ fun HomeScreen(
                 )
             }
         }
+    }
     }
 
     quickContactChat?.let { target ->
@@ -2381,6 +2418,8 @@ fun HomeScreen(
             onBubbleCornerRadiusChange = { viewModel.setBubbleCornerRadiusDp(it) },
             bubbleTails = stealth.bubbleTails,
             onToggleBubbleTails = { viewModel.setBubbleTails(it) },
+            bubbleTailOnTop = stealth.bubbleTailOnTop,
+            onToggleBubbleTailOnTop = { on -> viewModel.updateGlobalStealth { c -> c.copy(bubbleTailOnTop = on) } },
             customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
             customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
             onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) },
@@ -2902,6 +2941,47 @@ private data class PendingHomeCallRequest(
     val isVideo: Boolean
 )
 
+/**
+ * Material FABs only take a click. This watches the button's presses and runs [onLongPress]
+ * after the usual hold time; the returned click handler then skips the tap that ends that hold.
+ */
+@Composable
+private fun rememberFabClickWithLongPress(
+    interactionSource: MutableInteractionSource,
+    onLongPress: () -> Unit,
+    onClick: () -> Unit
+): () -> Unit {
+    val holdMs = LocalViewConfiguration.current.longPressTimeoutMillis
+    val latestLongPress by rememberUpdatedState(onLongPress)
+    val latestClick by rememberUpdatedState(onClick)
+    val longPressFired = remember { booleanArrayOf(false) }
+    LaunchedEffect(interactionSource, holdMs) {
+        var holdJob: Job? = null
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    holdJob?.cancel()
+                    longPressFired[0] = false
+                    holdJob = launch {
+                        delay(holdMs)
+                        longPressFired[0] = true
+                        latestLongPress()
+                    }
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> holdJob?.cancel()
+            }
+        }
+    }
+    return remember {
+        {
+            if (longPressFired[0]) longPressFired[0] = false else latestClick()
+        }
+    }
+}
+
+/** How solid the search field and small circles stay over a Home wallpaper (#461). */
+private const val HOME_WALLPAPER_SURFACE_ALPHA = 0.55f
+
 @Composable
 private fun IosInlineSearchBar(
     query: String,
@@ -2910,7 +2990,9 @@ private fun IosInlineSearchBar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWaColors.current
-    val fill = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFEBEBF0)
+    val solidFill = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFEBEBF0)
+    // Let the Home wallpaper show through instead of a solid block (#461).
+    val fill = if (LocalHomeWallpaperOn.current) solidFill.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA) else solidFill
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -3912,7 +3994,13 @@ private fun ChatsTabContent(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(colors.elevatedBar),
+                                        .background(
+                                            if (LocalHomeWallpaperOn.current) {
+                                                colors.elevatedBar.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA)
+                                            } else {
+                                                colors.elevatedBar
+                                            }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -7466,6 +7554,8 @@ private fun ToolsVaultTab(
                                     onBubbleCornerRadiusChange = { viewModel.setBubbleCornerRadiusDp(it) },
                                     bubbleTails = stealth.bubbleTails,
                                     onToggleBubbleTails = { viewModel.setBubbleTails(it) },
+                                    bubbleTailOnTop = stealth.bubbleTailOnTop,
+                                    onToggleBubbleTailOnTop = { on -> viewModel.updateGlobalStealth { c -> c.copy(bubbleTailOnTop = on) } },
                                     customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
                                     customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
                                     onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) },
@@ -7496,14 +7586,38 @@ private fun ToolsVaultTab(
                             icon = WuppGlyphs.FontSize,
                             title = stringResource(R.string.settings_font_size_title),
                             valueLabel = formatFontScaleLabel(stealth.chatFontScale),
-                            value = stealth.chatFontScale.coerceIn(0.80f, 1.45f),
-                            valueRange = 0.80f..1.45f,
-                            steps = 12,
+                            // Same range the setting is saved with; values past it did nothing.
+                            value = stealth.chatFontScale.coerceIn(0.85f, 1.25f),
+                            valueRange = 0.85f..1.25f,
+                            steps = 7,
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onValueChange = { scale ->
                                 viewModel.updateGlobalStealth { c -> c.copy(chatFontScale = scale) }
                             },
                             onClick = { showFontSizeDialog = true }
+                        )
+                        // #499: stickers can be made smaller (or a bit bigger) than the default.
+                        ExpressiveSegmentedSliderRow(
+                            icon = WuppGlyphs.AttachSticker,
+                            title = stringResource(R.string.settings_sticker_size_title),
+                            valueLabel = stringResource(
+                                R.string.settings_sticker_size_value,
+                                stealth.stickerSizeDp * 100 / com.wa.beastclient.domain.stealth.STICKER_SIZE_DEFAULT_DP
+                            ),
+                            value = stealth.stickerSizeDp.toFloat(),
+                            valueRange = com.wa.beastclient.domain.stealth.STICKER_SIZE_MIN_DP.toFloat()..
+                                com.wa.beastclient.domain.stealth.STICKER_SIZE_MAX_DP.toFloat(),
+                            steps = (com.wa.beastclient.domain.stealth.STICKER_SIZE_MAX_DP -
+                                com.wa.beastclient.domain.stealth.STICKER_SIZE_MIN_DP) / 10 - 1,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onValueChange = { dp ->
+                                viewModel.updateGlobalStealth { c -> c.copy(stickerSizeDp = dp.roundToInt()) }
+                            },
+                            onClick = {
+                                viewModel.updateGlobalStealth { c ->
+                                    c.copy(stickerSizeDp = com.wa.beastclient.domain.stealth.STICKER_SIZE_DEFAULT_DP)
+                                }
+                            }
                         )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.Typeface,
@@ -7527,6 +7641,33 @@ private fun ToolsVaultTab(
                             },
                             onCheckedChange = {
                                 viewModel.updateGlobalStealth { c -> c.copy(enterIsSend = it) }
+                            }
+                        )
+                        // #483: rearrange the message bar buttons.
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.AttachCamera,
+                            title = stringResource(R.string.settings_composer_swap_camera_title),
+                            checked = stealth.composerSwapCameraAndAttach,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_composer_swap_camera_title) to
+                                    context.getString(R.string.settings_composer_swap_camera_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(composerSwapCameraAndAttach = it) }
+                            }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.AttachGallery,
+                            title = stringResource(R.string.settings_composer_attach_inside_title),
+                            checked = stealth.composerAttachInsideField,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_composer_attach_inside_title) to
+                                    context.getString(R.string.settings_composer_attach_inside_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(composerAttachInsideField = it) }
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
@@ -8222,7 +8363,9 @@ private fun ToolsVaultTab(
         StorageUsageDialog(
             onLoadStats = { viewModel.loadStorageStats() },
             onClearTempCache = { viewModel.clearTempCache() },
-            onDismiss = { showStorageUsageDialog = false }
+            onDismiss = { showStorageUsageDialog = false },
+            onLoadDownloadedMediaBytes = { viewModel.downloadedMediaBytes() },
+            onDeleteDownloadedMedia = { viewModel.deleteDownloadedMedia() }
         )
     }
 
