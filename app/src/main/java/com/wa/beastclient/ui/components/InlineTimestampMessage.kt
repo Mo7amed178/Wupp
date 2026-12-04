@@ -23,6 +23,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +79,8 @@ import androidx.compose.ui.res.stringResource
 
 /** A message that couldn't be sent (same red as the call screen's hang-up). */
 internal val NotSentRed = Color(0xFFE53935)
+
+private const val DELETED_MARK_FADE_MS = 220
 
 fun formatDeletedLabel(
     deletedAtMs: Long,
@@ -125,13 +137,12 @@ fun DeletedTimestampBadge(
 /**
  * WhatsApp-accurate message body layout that inspects TextLayoutResult.getLineRight(lastLine)
  * to tuck the timestamp, Edited label, and vector delivery ticks cleanly into the final line.
- * Preserved Anti-Delete messages render the original payload plus a crimson Deleted badge.
+ * Messages kept by anti-delete show their original content with a small red mark by the time.
  */
 @Composable
 fun InlineTimestampMessage(
     msg: MessageEntity,
     modifier: Modifier = Modifier,
-    showDeletedBadge: Boolean = true,
     mentionDisplayResolver: ((String) -> String?)? = null,
     /** The bubble behind this message is hidden, so the time and ticks get their own small pill. */
     bareEmoji: Boolean = false
@@ -192,6 +203,8 @@ fun InlineTimestampMessage(
                     timeText = timeText,
                     isEdited = msg.isEdited,
                     isEphemeral = msg.isEphemeral,
+                    isDeleted = msg.isDeletedBySender,
+                    deletedAtMs = msg.deletedAt,
                     isFromMe = msg.isFromMe,
                     deliveryStatus = msg.deliveryStatus,
                     isPinned = msg.isPinned
@@ -202,14 +215,6 @@ fun InlineTimestampMessage(
     }
 
     Column(modifier = modifier) {
-        if (showDeletedBadge && msg.isDeletedBySender) {
-            DeletedTimestampBadge(
-                deletedAtMs = msg.deletedAt,
-                fallbackTimestampMs = msg.timestamp,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-        }
-
         if (msg.linkUrl.isNotBlank() && (msg.linkTitle.isNotBlank() || msg.linkDescription.isNotBlank())) {
             LinkPreviewCard(
                 url = msg.linkUrl,
@@ -246,6 +251,8 @@ fun InlineTimestampMessage(
                         timeText = timeText,
                         isEdited = msg.isEdited,
                         isEphemeral = msg.isEphemeral,
+                        isDeleted = msg.isDeletedBySender,
+                        deletedAtMs = msg.deletedAt,
                         isFromMe = msg.isFromMe,
                         deliveryStatus = msg.deliveryStatus,
                         isPinned = msg.isPinned
@@ -340,6 +347,8 @@ fun InlineTimestampMessage(
                     timeText = timeText,
                     isEdited = msg.isEdited,
                     isEphemeral = msg.isEphemeral,
+                    isDeleted = msg.isDeletedBySender,
+                    deletedAtMs = msg.deletedAt,
                     isFromMe = msg.isFromMe,
                     deliveryStatus = msg.deliveryStatus,
                     isPinned = msg.isPinned
@@ -358,6 +367,9 @@ fun MessageMetaCluster(
     deliveryStatus: String,
     tintOverride: Color? = null,
     isPinned: Boolean = false,
+    /** Deleted by the sender but kept by anti-delete: a small red mark before the time. */
+    isDeleted: Boolean = false,
+    deletedAtMs: Long = 0L,
     /** Kept for the time drawn over photos and videos; it uses the same size now. */
     compact: Boolean = false
 ) {
@@ -401,6 +413,23 @@ fun MessageMetaCluster(
                 color = secondary
             )
         }
+        // Fades in when a message is deleted while on screen; already-deleted ones show it at once.
+        AnimatedVisibility(
+            visible = isDeleted,
+            enter = fadeIn(tween(DELETED_MARK_FADE_MS)) + expandHorizontally(tween(DELETED_MARK_FADE_MS)),
+            exit = fadeOut(tween(DELETED_MARK_FADE_MS)) + shrinkHorizontally(tween(DELETED_MARK_FADE_MS))
+        ) {
+            val use24Hour = LocalWuppUse24Hour.current
+            val showSeconds = LocalWuppShowSeconds.current
+            DeletedMark(
+                description = formatDeletedLabel(
+                    deletedAtMs = deletedAtMs,
+                    fallbackTimestampMs = 0L,
+                    includeSeconds = showSeconds,
+                    use24Hour = use24Hour
+                )
+            )
+        }
         Text(
             text = timeText,
             fontSize = WuppTextSize.Caption,
@@ -411,6 +440,35 @@ fun MessageMetaCluster(
         if (isFromMe) {
             DeliveryTickIcon(status = deliveryStatus, mutedColor = tickMuted)
         }
+    }
+}
+
+/** Red of the deleted mark, the same in every theme so it always reads as "deleted". */
+private val DeletedMarkRed = Color(0xFFFF344D)
+
+/**
+ * "No" sign beside the time: a thick red ring with a slash from bottom-left to top-right,
+ * see-through between them. Ring and slash are each about a fifth of the width.
+ */
+@Composable
+private fun DeletedMark(description: String) {
+    Canvas(
+        modifier = Modifier
+            .padding(end = 1.5.dp)
+            .size(12.dp)
+            .semantics { contentDescription = description }
+    ) {
+        val r = size.minDimension / 2f
+        val stroke = r * 0.45f
+        val ringR = r - stroke / 2f
+        drawCircle(color = DeletedMarkRed, radius = ringR, style = Stroke(width = stroke))
+        val d = ringR * 0.7071f
+        drawLine(
+            color = DeletedMarkRed,
+            start = Offset(center.x - d, center.y + d),
+            end = Offset(center.x + d, center.y - d),
+            strokeWidth = stroke
+        )
     }
 }
 
