@@ -2165,4 +2165,6 @@
     <string name="forward_many_times_one_chat">Transféré plusieurs fois : il ne peut être envoyé qu\'à une discussion à la fois.</string>
     <string name="home_hide_forwarded_flag">Masquer l\'étiquette Transféré</string>
     <string name="home_hide_forwarded_flag_info">Activé, les messages que vous transférez depuis Wupp sont envoyés comme de nouveaux messages : leurs destinataires ne voient pas \"Transféré\". Désactivé, ils affichent \"Transféré\", comme sur WhatsApp.</string>
+    <string name="call_message">Message</string>
+    <string name="call_slide_to_accept">Glissez pour répondre</string>
 </resources>

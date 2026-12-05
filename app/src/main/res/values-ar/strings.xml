@@ -2151,4 +2151,6 @@
     <string name="forward_many_times_one_chat">تمت إعادة توجيهها مرات عديدة، لذا يمكن إرسالها إلى دردشة واحدة في كل مرة.</string>
     <string name="home_hide_forwarded_flag">إخفاء علامة إعادة التوجيه</string>
     <string name="home_hide_forwarded_flag_info">عند التشغيل، تُرسل الرسائل التي تعيد توجيهها من Wupp كرسائل جديدة، فلا يرى المستلمون علامة \"معاد توجيهها\". عند الإيقاف، تظهر العلامة مثل واتساب.</string>
+    <string name="call_message">رسالة</string>
+    <string name="call_slide_to_accept">اسحب للرد</string>
 </resources>

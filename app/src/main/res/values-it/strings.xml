@@ -2165,4 +2165,6 @@
     <string name="forward_many_times_one_chat">Inoltrato molte volte: si può inviare a una chat alla volta.</string>
     <string name="home_hide_forwarded_flag">Nascondi etichetta Inoltrato</string>
     <string name="home_hide_forwarded_flag_info">Se attivo, i messaggi che inoltri da Wupp vengono inviati come nuovi messaggi e chi li riceve non vede \"Inoltrato\". Se disattivo, mostrano \"Inoltrato\", come su WhatsApp.</string>
+    <string name="call_message">Messaggio</string>
+    <string name="call_slide_to_accept">Scorri per rispondere</string>
 </resources>
