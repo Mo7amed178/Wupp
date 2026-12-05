@@ -5,6 +5,8 @@
 ### 🐛 Fixes
 - On Android 14 and newer, Wupp now asks for the permission it needs to show calls full screen on the lock screen, instead of only a notification.
 - Stickers load faster and no longer get stuck on "Retry" while they're still downloading.
+- Older polls can be voted on again, and show the votes cast before you linked Wupp and any options people added.
+- Older polls can be voted on again, and show the votes cast before you linked Wupp and any options people added.
 
 ## [1.1.2-pre.2] - 2026-12-05
 

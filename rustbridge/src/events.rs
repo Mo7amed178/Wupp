@@ -1597,7 +1597,7 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
             };
 
             let mut info = whatsapp_rust::types::message::MessageInfo::default();
-            info.id = msg_id.into();
+            info.id = msg_id.clone().into();
             info.source.chat = parsed_chat_jid.clone();
             if !alt_chat_jid.is_empty() {
                 info.source.recipient_alt = alt_chat_jid.parse().ok();
@@ -1626,6 +1626,33 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
             } else {
                 None
             };
+
+            // A poll from history keeps its key on the history record, not inside the message,
+            // and the votes already cast come along with it. Save the key so the poll can be
+            // voted on and new votes read, and show the earlier votes. Nothing is sent.
+            {
+                use whatsapp_rust::wacore::proto_helpers::MessageExt;
+                if let Some(def) = crate::polls::extract_poll(msg_body.get_base_message()) {
+                    let poll_chat = info.source.chat.to_string();
+                    if let Some(secret) = web_msg.message_secret.as_ref().filter(|s| s.len() == 32) {
+                        crate::polls::remember_poll(
+                            &runtime,
+                            &msg_id,
+                            &poll_chat,
+                            &info.source.sender.to_non_ad().to_string(),
+                            secret,
+                            &def,
+                        )
+                        .await;
+                    }
+                    let def = crate::polls::known_options(&runtime, &msg_id)
+                        .await
+                        .filter(|known| known.len() > def.options.len())
+                        .map(|options| crate::polls::PollDefinition { options, selectable: def.selectable })
+                        .unwrap_or(def);
+                    crate::polls::apply_history_votes(&runtime, &poll_chat, &msg_id, &def, &web_msg.poll_updates);
+                }
+            }
 
             match normalize_message(&runtime, &info, msg_body, true).await {
                 NormalizedItem::Message(mut m) => {
