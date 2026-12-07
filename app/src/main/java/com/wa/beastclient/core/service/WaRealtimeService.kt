@@ -4107,7 +4107,8 @@ class WaRealtimeService : Service() {
             // A business message's buttons, list and cards (msgType INTERACTIVE).
             interactiveJson = json.optJSONObject("interactive")?.toString().orEmpty(),
             isForwarded = json.optBoolean("isForwarded", false),
-            forwardingScore = json.optInt("forwardingScore", 0).coerceAtLeast(0)
+            forwardingScore = json.optInt("forwardingScore", 0).coerceAtLeast(0),
+            albumParentId = json.optString("albumParentId").trim()
         ).withLinkPreview(
             applicationContext,
             LinkPreviewStore.fromBridgeJson(json.optJSONObject("linkPreview"))

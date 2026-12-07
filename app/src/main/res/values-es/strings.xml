@@ -1115,6 +1115,7 @@
     <string name="contact_info_no">No</string>
     <string name="contact_info_yes">Sí</string>
     <string name="chat_photo">Foto</string>
+    <string name="chat_album_items">%1$d fotos y videos</string>
     <string name="chat_group_admin">Admin. del grupo</string>
     <string name="chat_tap_to_load">Toca para cargar</string>
     <string name="chat_download_sticker">Descargar sticker</string>
