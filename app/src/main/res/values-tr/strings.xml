@@ -770,6 +770,7 @@
     <string name="contact_info_no">Hayır</string>
     <string name="contact_info_yes">Evet</string>
     <string name="chat_photo">Fotoğraf</string>
+    <string name="chat_album_items">%1$d fotoğraf ve video</string>
     <string name="chat_group_admin">Grup yöneticisi</string>
     <string name="chat_tap_to_load">Yüklemek için dokunun</string>
     <string name="chat_download_sticker">Çıkartmayı indir</string>
