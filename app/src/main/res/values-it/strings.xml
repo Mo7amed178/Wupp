@@ -94,6 +94,7 @@
     <string name="chat_sticker_empty_title">Ancora nessuno sticker</string>
     <string name="chat_sticker_empty_desc">Gli sticker ricevuti o inviati nelle chat di WhatsApp compariranno qui automaticamente.</string>
     <string name="chat_sticker_favorites_title">Preferiti</string>
+    <string name="chat_sticker_favorites_empty">Nessuno sticker nei Preferiti. Tieni premuto uno sticker per aggiungerlo. Anche quelli che aggiungi ai Preferiti sul telefono compaiono qui.</string>
     <string name="chat_sticker_recent_title">Recenti</string>
     <string name="chat_sticker_create_title">Crea sticker</string>
     <string name="chat_sticker_empty_favorites">Ancora nessuno sticker preferito.\nTieni premuto uno sticker per aggiungerlo ai preferiti.</string>
@@ -2222,4 +2223,5 @@
         <item quantity="many">%1$d giorni</item>
         <item quantity="other">%1$d giorni</item>
     </plurals>
+    <string name="share_nothing_readable">Wupp non è riuscito a leggere ciò che è stato condiviso. Prova a condividerlo di nuovo.</string>
 </resources>
