@@ -93,6 +93,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -7230,15 +7231,28 @@ internal fun MessageBubbleRow(
                     }
                 }
 
+                val tagLabelModifier = when {
+                    isMediaCard -> Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                    isDocCard -> Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                    else -> Modifier.padding(top = 1.dp, bottom = 4.dp)
+                }
+                // "Broadcast" on a message the sender sent through their broadcast list.
+                if (msg.isBroadcast && !msg.isFromMe && !msg.isDeletedBySender) {
+                    MessageTagLabel(
+                        icon = Icons.Rounded.Campaign,
+                        text = stringResource(R.string.chat_broadcast_message),
+                        modifier = tagLabelModifier
+                    )
+                }
                 // "Forwarded" above the message, like WhatsApp; 5 forwards or more reads "Forwarded many times".
                 if (msg.isForwarded && !msg.isDeletedBySender) {
-                    ForwardedLabel(
-                        manyTimes = WaRealtimeService.isFrequentlyForwarded(msg),
-                        modifier = when {
-                            isMediaCard -> Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                            isDocCard -> Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
-                            else -> Modifier.padding(top = 1.dp, bottom = 4.dp)
-                        }
+                    MessageTagLabel(
+                        icon = Icons.AutoMirrored.Rounded.Forward,
+                        text = stringResource(
+                            if (WaRealtimeService.isFrequentlyForwarded(msg)) R.string.chat_forwarded_many_times
+                            else R.string.chat_forwarded
+                        ),
+                        modifier = tagLabelModifier
                     )
                 }
 
@@ -8347,7 +8361,11 @@ internal fun MessageBubbleRow(
 }
 
 @Composable
-private fun ForwardedLabel(manyTimes: Boolean, modifier: Modifier = Modifier) {
+private fun MessageTagLabel(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    modifier: Modifier = Modifier
+) {
     val colors = LocalWaColors.current
     // A bit brighter than secondary text, on a soft rounded background, so it reads at a glance.
     val tint = androidx.compose.ui.graphics.lerp(colors.textSecondary, colors.textPrimary, 0.35f)
@@ -8360,13 +8378,13 @@ private fun ForwardedLabel(manyTimes: Boolean, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Forward,
+            imageVector = icon,
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(16.dp)
         )
         Text(
-            text = stringResource(if (manyTimes) R.string.chat_forwarded_many_times else R.string.chat_forwarded),
+            text = text,
             color = tint,
             fontSize = WuppTextSize.BodySmall,
             fontStyle = FontStyle.Italic,
