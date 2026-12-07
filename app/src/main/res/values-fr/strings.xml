@@ -94,6 +94,7 @@
     <string name="chat_sticker_empty_title">Aucun sticker pour le moment</string>
     <string name="chat_sticker_empty_desc">Les stickers reçus ou envoyés dans vos discussions WhatsApp apparaîtront ici automatiquement.</string>
     <string name="chat_sticker_favorites_title">Favoris</string>
+    <string name="chat_sticker_favorites_empty">Pas encore de stickers favoris. Appuyez longuement sur un sticker pour l\'ajouter. Ceux que vous ajoutez aux favoris sur votre téléphone apparaissent aussi ici.</string>
     <string name="chat_sticker_recent_title">Récents</string>
     <string name="chat_sticker_create_title">Créer un sticker</string>
     <string name="chat_sticker_empty_favorites">Aucun sticker favori pour le moment.\nAppuyez longuement sur un sticker pour l’ajouter aux favoris.</string>
@@ -1127,6 +1128,7 @@
     <string name="contact_info_no">Non</string>
     <string name="contact_info_yes">Oui</string>
     <string name="chat_photo">Photo</string>
+    <string name="chat_album_items">%1$d photos et vidéos</string>
     <string name="chat_group_admin">Admin du groupe</string>
     <string name="chat_tap_to_load">Touchez pour charger</string>
     <string name="chat_download_sticker">Télécharger le sticker</string>
@@ -2187,4 +2189,39 @@
     <string name="call_full_screen_allow">Autoriser</string>
     <string name="call_full_screen_not_now">Pas maintenant</string>
     <string name="call_full_screen_badge_on">Activé</string>
+    <string name="home_appearance_default_filter_title">Discussions s’ouvre sur</string>
+    <string name="notification_action_mute">Couper le son</string>
+    <string name="notification_action_muted">Discussion en sourdine</string>
+    <string name="notification_action_mute_failed">Impossible de mettre cette discussion en sourdine</string>
+    <string name="settings_look_meta_ai_button_title">Bouton Meta AI</string>
+    <string name="settings_look_meta_ai_button_subtitle">Affiche un petit bouton Meta AI au-dessus de Nouvelle discussion. Il apparaît dès que vous avez une discussion Meta AI dans Wupp.</string>
+    <string name="chat_lists_mute_all">Mettre en sourdine toutes les discussions de cette liste</string>
+    <string name="chat_lists_unmute_all">Réactiver le son de toutes les discussions de cette liste</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d discussion en sourdine</item>
+        <item quantity="many">%1$d discussions en sourdine</item>
+        <item quantity="other">%1$d discussions en sourdine</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">Son réactivé pour %1$d discussion</item>
+        <item quantity="many">Son réactivé pour %1$d discussions</item>
+        <item quantity="other">Son réactivé pour %1$d discussions</item>
+    </plurals>
+    <string name="settings_status_keep_title">Garder les statuts pendant</string>
+    <string name="settings_status_keep_subtitle">Les statuts des autres restent dans Wupp aussi longtemps, même après leur disparition sur WhatsApp. Les vôtres partent après 24 heures. Plus long prend plus de place.</string>
+    <string name="settings_status_keep_default">24 heures (comme WhatsApp)</string>
+    <string name="reaction_quick_add_add_to_list">Ajouter à la liste</string>
+    <string name="reaction_saved_added">%1$s ajouté à vos réactions. Appuyez longuement dessus pour le retirer.</string>
+    <string name="reaction_saved_removed">%1$s retiré de vos réactions</string>
+    <string name="settings_message_tone_title">Son des messages</string>
+    <string name="settings_message_tone_subtitle">Choisissez un son dans les réglages du téléphone</string>
+    <string name="settings_call_ringtone_title">Sonnerie d’appel</string>
+    <string name="settings_call_ringtone_default">Sonnerie du téléphone</string>
+    <string name="settings_call_ringtone_silent">Silencieux (vibreur seul)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="share_nothing_readable">Wupp n\'a pas pu lire ce qui a été partagé. Réessayez de le partager.</string>
 </resources>

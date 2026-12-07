@@ -89,6 +89,7 @@
     <string name="chat_sticker_empty_title">لا توجد ملصقات بعد</string>
     <string name="chat_sticker_empty_desc">ستظهر هنا تلقائيًا الملصقات التي تستلمها أو ترسلها في دردشات واتساب.</string>
     <string name="chat_sticker_favorites_title">المفضلة</string>
+    <string name="chat_sticker_favorites_empty">لا توجد ملصقات مفضلة بعد. اضغط مطولاً على ملصق لإضافته. الملصقات التي تضيفها إلى المفضلة على هاتفك تظهر هنا أيضاً.</string>
     <string name="chat_sticker_recent_title">الأخيرة</string>
     <string name="chat_sticker_create_title">إنشاء ملصق</string>
     <string name="chat_sticker_empty_favorites">لا توجد ملصقات مفضلة بعد.\nاضغط مطولًا على أي ملصق لإضافته إلى المفضلة.</string>
@@ -1105,6 +1106,7 @@
     <string name="contact_info_no">لا</string>
     <string name="contact_info_yes">نعم</string>
     <string name="chat_photo">صورة</string>
+    <string name="chat_album_items">الصور والفيديوهات: %1$d</string>
     <string name="chat_group_admin">مشرف المجموعة</string>
     <string name="chat_tap_to_load">انقر للتحميل</string>
     <string name="chat_download_sticker">تنزيل الملصق</string>
@@ -2176,4 +2178,48 @@
     <string name="call_full_screen_allow">سماح</string>
     <string name="call_full_screen_not_now">ليس الآن</string>
     <string name="call_full_screen_badge_on">مفعّل</string>
+    <string name="home_appearance_default_filter_title">تفتح الدردشات على</string>
+    <string name="notification_action_mute">كتم</string>
+    <string name="notification_action_muted">تم كتم الدردشة</string>
+    <string name="notification_action_mute_failed">تعذّر كتم هذه الدردشة</string>
+    <string name="settings_look_meta_ai_button_title">زر Meta AI</string>
+    <string name="settings_look_meta_ai_button_subtitle">يعرض زرًا صغيرًا لـ Meta AI فوق زر دردشة جديدة. يظهر بعد أن تكون لديك دردشة مع Meta AI في Wupp.</string>
+    <string name="chat_lists_mute_all">كتم كل الدردشات في هذه القائمة</string>
+    <string name="chat_lists_unmute_all">إلغاء كتم كل الدردشات في هذه القائمة</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="zero">لم تُكتم أي دردشة</item>
+        <item quantity="one">تم كتم دردشة واحدة</item>
+        <item quantity="two">تم كتم دردشتين</item>
+        <item quantity="few">تم كتم %1$d دردشات</item>
+        <item quantity="many">تم كتم %1$d دردشة</item>
+        <item quantity="other">تم كتم %1$d دردشة</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="zero">لم يُلغ كتم أي دردشة</item>
+        <item quantity="one">تم إلغاء كتم دردشة واحدة</item>
+        <item quantity="two">تم إلغاء كتم دردشتين</item>
+        <item quantity="few">تم إلغاء كتم %1$d دردشات</item>
+        <item quantity="many">تم إلغاء كتم %1$d دردشة</item>
+        <item quantity="other">تم إلغاء كتم %1$d دردشة</item>
+    </plurals>
+    <string name="settings_status_keep_title">الاحتفاظ بالحالات لمدة</string>
+    <string name="settings_status_keep_subtitle">تبقى حالات الآخرين في Wupp لهذه المدة حتى بعد اختفائها من واتساب. حالاتك أنت تختفي بعد 24 ساعة. المدة الأطول تستهلك مساحة أكبر.</string>
+    <string name="settings_status_keep_default">24 ساعة (مثل واتساب)</string>
+    <string name="reaction_quick_add_add_to_list">إضافة إلى القائمة</string>
+    <string name="reaction_saved_added">تمت إضافة %1$s إلى تفاعلاتك. اضغط عليه مطولًا هناك لإزالته.</string>
+    <string name="reaction_saved_removed">تمت إزالة %1$s من تفاعلاتك</string>
+    <string name="settings_message_tone_title">نغمة الرسائل</string>
+    <string name="settings_message_tone_subtitle">اختر صوتًا من إعدادات هاتفك</string>
+    <string name="settings_call_ringtone_title">نغمة المكالمات</string>
+    <string name="settings_call_ringtone_default">نغمة الهاتف</string>
+    <string name="settings_call_ringtone_silent">صامت (اهتزاز فقط)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="zero">%1$d يوم</item>
+        <item quantity="one">يوم واحد</item>
+        <item quantity="two">يومان</item>
+        <item quantity="few">%1$d أيام</item>
+        <item quantity="many">%1$d يومًا</item>
+        <item quantity="other">%1$d يوم</item>
+    </plurals>
+    <string name="share_nothing_readable">تعذّر على Wupp قراءة ما تمت مشاركته. حاول مشاركته مرة أخرى.</string>
 </resources>

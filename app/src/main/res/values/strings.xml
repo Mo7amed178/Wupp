@@ -95,6 +95,7 @@
     <string name="chat_sticker_empty_title">No stickers yet</string>
     <string name="chat_sticker_empty_desc">Stickers received or sent in WhatsApp chats will appear here automatically.</string>
     <string name="chat_sticker_favorites_title">Favorites</string>
+    <string name="chat_sticker_favorites_empty">No favorite stickers yet. Long-press a sticker to add it. Stickers you star on your phone show up here too.</string>
     <string name="chat_sticker_recent_title">Recent</string>
     <string name="chat_sticker_create_title">Create sticker</string>
     <string name="chat_sticker_empty_favorites">No favorite stickers yet.\nLong-press any sticker to add to favorites.</string>
@@ -1181,6 +1182,7 @@
     <string name="contact_info_yes">Yes</string>
     <!-- Moved out of ChatScreen.kt -->
     <string name="chat_photo">Photo</string>
+    <string name="chat_album_items">%1$d photos and videos</string>
     <string name="chat_group_admin">Group admin</string>
     <string name="chat_tap_to_load">Tap to load</string>
     <string name="chat_download_sticker">Download sticker</string>
@@ -2284,4 +2286,37 @@
     <string name="call_full_screen_allow">Allow</string>
     <string name="call_full_screen_not_now">Not now</string>
     <string name="call_full_screen_badge_on">On</string>
+    <string name="home_appearance_default_filter_title">Chats opens on</string>
+    <string name="notification_action_mute">Mute</string>
+    <string name="notification_action_muted">Chat muted</string>
+    <string name="notification_action_mute_failed">Couldn’t mute this chat</string>
+    <string name="settings_look_meta_ai_button_title">Meta AI button</string>
+    <string name="settings_look_meta_ai_button_subtitle">Shows a small Meta AI button above New chat. It appears once you have a Meta AI chat in Wupp.</string>
+    <string name="chat_lists_mute_all">Mute all chats in this list</string>
+    <string name="chat_lists_unmute_all">Unmute all chats in this list</string>
+    <string name="home_meta_ai_button" translatable="false">Meta AI</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d chat muted</item>
+        <item quantity="other">%1$d chats muted</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">%1$d chat unmuted</item>
+        <item quantity="other">%1$d chats unmuted</item>
+    </plurals>
+    <string name="settings_status_keep_title">Keep statuses for</string>
+    <string name="settings_status_keep_subtitle">Other people’s statuses stay in Wupp this long, even after they disappear on WhatsApp. Your own still go after 24 hours. Longer uses more storage.</string>
+    <string name="settings_status_keep_default">24 hours (like WhatsApp)</string>
+    <string name="reaction_quick_add_add_to_list">Add to list</string>
+    <string name="reaction_saved_added">%1$s added to your reactions. Long-press it there to remove it.</string>
+    <string name="reaction_saved_removed">%1$s removed from your reactions</string>
+    <string name="settings_message_tone_title">Message tone</string>
+    <string name="settings_message_tone_subtitle">Pick a sound in your phone’s settings</string>
+    <string name="settings_call_ringtone_title">Call ringtone</string>
+    <string name="settings_call_ringtone_default">Phone ringtone</string>
+    <string name="settings_call_ringtone_silent">Silent (vibrate only)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="share_nothing_readable">Wupp couldn\'t read what was shared. Try sharing it again.</string>
 </resources>

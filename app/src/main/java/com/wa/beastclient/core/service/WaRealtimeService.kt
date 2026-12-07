@@ -709,8 +709,9 @@ class WaRealtimeService : Service() {
                 dao.deleteShowcaseChats()
                 dao.deleteShowcaseMessages()
                 dao.deleteShowcaseStatuses()
-                // Issue #65: Auto-purge expired statuses (>24h) and remove stale cached files
-                val statusCutoff = System.currentTimeMillis() - 86_400_000L
+                // Issue #65: Auto-purge expired statuses and remove stale cached files. Kept as
+                // long as "Keep statuses for" says (#574), 24 hours by default.
+                val statusCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
                 val expiredStatuses = dao.getExpiredStatuses(statusCutoff)
                 expiredStatuses.forEach { old ->
                     com.wa.beastclient.data.media.MediaThumbs.delete(applicationContext, old.id)
@@ -1773,6 +1774,9 @@ class WaRealtimeService : Service() {
             "MESSAGE_REACTION" -> handleReaction(json)
             "POLL_VOTE" -> handlePollVote(json)
             "POLL_OPTIONS" -> handlePollOptions(json)
+            "FAVORITE_STICKERS" -> com.wa.beastclient.data.media.StickerFavoritesStore
+                .getInstance(applicationContext)
+                .applySynced(com.wa.beastclient.data.media.parseSyncedFavoriteStickers(json))
             "USERNAMES_UPDATE" -> handleUsernamesUpdate(json)
             "MESSAGE_PIN_IN_CHAT" -> handleMessagePinInChat(json)
             "VIEW_ONCE_STRIPPED" -> handleViewOnceStripped(json)
@@ -2616,6 +2620,13 @@ class WaRealtimeService : Service() {
         if (msg.chatJid == "status@broadcast" || msg.chatJid.endsWith("@newsletter")) return
         val chat = dao.getChat(msg.chatJid)
         if (chat?.isMuted == true || chat?.isArchived == true) return
+        // #569: a chat deleted while muted comes back muted.
+        if (chat != null) {
+            KeptChatMutes.take(applicationContext, msg.chatJid)?.let { muteEnd ->
+                dao.updateMuted(msg.chatJid, true, muteEnd)
+                return
+            }
+        }
         if (AppLockManager.shouldSuppressAlertsForChat(chat?.isLocked == true)) return
         val stealthCfg = StealthMatrixManager.config.value
         if (isGroup && !stealthCfg.notifyGroupEnabled) return
@@ -2778,7 +2789,7 @@ class WaRealtimeService : Service() {
         }
         lastStatusSweepElapsedMs = elapsed
         // Issue #65: Periodically sweep expired statuses (>24h) so old stories never linger
-        val sweepCutoff = System.currentTimeMillis() - 86_400_000L
+        val sweepCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
         val expiredList = dao.getExpiredStatuses(sweepCutoff)
         if (expiredList.isNotEmpty()) {
             expiredList.forEach { old ->
@@ -3781,6 +3792,13 @@ class WaRealtimeService : Service() {
             "MUTE" -> {
                 val muted = json.optBoolean("muted")
                 val muteEnd = json.optLong("muteEnd")
+                // The phone's choice wins over a mute kept from a deleted chat (#569); a mute
+                // for a chat that has no row yet waits until the chat shows up.
+                if (muted && dao.getChat(jid) == null) {
+                    KeptChatMutes.remember(applicationContext, jid, muteEnd)
+                } else {
+                    KeptChatMutes.forget(applicationContext, jid)
+                }
                 dao.updateMuted(jid, muted, muteEnd)
                 if (altJid.isNotBlank() && altJid != jid) {
                     dao.updateMuted(altJid, muted, muteEnd)
@@ -4107,7 +4125,8 @@ class WaRealtimeService : Service() {
             // A business message's buttons, list and cards (msgType INTERACTIVE).
             interactiveJson = json.optJSONObject("interactive")?.toString().orEmpty(),
             isForwarded = json.optBoolean("isForwarded", false),
-            forwardingScore = json.optInt("forwardingScore", 0).coerceAtLeast(0)
+            forwardingScore = json.optInt("forwardingScore", 0).coerceAtLeast(0),
+            albumParentId = json.optString("albumParentId").trim()
         ).withLinkPreview(
             applicationContext,
             LinkPreviewStore.fromBridgeJson(json.optJSONObject("linkPreview"))
@@ -5382,6 +5401,16 @@ class WaRealtimeService : Service() {
             dispatchChatNotification(appCtx, chatJid, state, alertOnce = true)
         }
 
+        /**
+         * #535: opens Android's own settings for the message channel, where the tone is picked
+         * from the phone's sounds. Apps can't change a channel's sound themselves once it exists.
+         */
+        fun openMessageToneSettings(context: Context) {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            mgr?.let { ensureMessageNotificationChannel(it) }
+            openNotificationChannelSettings(context, MESSAGES_CHANNEL_ID)
+        }
+
         private fun ensureMessageNotificationChannel(mgr: NotificationManager) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val msgCh = NotificationChannel(
@@ -5537,6 +5566,31 @@ class WaRealtimeService : Service() {
                 builder.setStyle(style)
             } else {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(fallbackText))
+            }
+
+            // #557: Mute to the left of Reply. Same mute as in the chat menu, synced to WhatsApp.
+            if (policy.showMarkReadAction) {
+                val muteIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_MUTE
+                    data = android.net.Uri.parse("wupp://notif/mute/$notifId")
+                    putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
+                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+                }
+                val mutePendingIntent = PendingIntent.getBroadcast(
+                    appCtx,
+                    notifId,
+                    muteIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val muteAction = NotificationCompat.Action.Builder(
+                    R.drawable.ic_stat_wupp,
+                    appString(R.string.notification_action_mute),
+                    mutePendingIntent
+                )
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
+                    .setShowsUserInterface(false)
+                    .build()
+                builder.addAction(muteAction)
             }
 
             if (policy.showReplyAction) {
@@ -6765,37 +6819,18 @@ class WaRealtimeService : Service() {
                 val privacy = StealthMatrixManager.getEffectivePrivacy(dao, targetChatJid)
                 val statusCaption = com.wa.beastclient.ui.components.resolveStatusQuoteFallback(status)
 
+                // One typed call, one message. This used to go through reflection with the
+                // arguments shifted, so the author's JID went out as the reply text and a
+                // fallback then sent the real reply a second time (#590).
                 val stanzaId = if (runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) {
-                    runCatching {
-                        val method = Whatsbridge::class.java.getMethod(
-                            "sendStatusReply",
-                            String::class.java,
-                            String::class.java,
-                            String::class.java,
-                            String::class.java,
-                            String::class.java,
-                            Boolean::class.javaPrimitiveType
-                        )
-                        method.invoke(
-                            null,
-                            targetChatJid,
-                            status.id,
-                            status.senderJid,
-                            statusCaption,
-                            text,
-                            !privacy.sendChatPresence
-                        ) as String
-                    }.getOrElse {
-                        Whatsbridge.sendTextMessage(
-                            targetChatJid,
-                            text,
-                            status.id,
-                            status.senderJid,
-                            statusCaption,
-                            "",
-                            !privacy.sendChatPresence
-                        )
-                    }
+                    Whatsbridge.sendStatusReply(
+                        authorJid = targetChatJid,
+                        statusId = status.id,
+                        replyText = text,
+                        statusType = status.msgType,
+                        statusCaption = status.caption,
+                        ghostTyping = !privacy.sendChatPresence
+                    )
                 } else {
                     "LOCAL_${UUID.randomUUID().toString().take(12).uppercase()}"
                 }
@@ -7076,7 +7111,8 @@ class WaRealtimeService : Service() {
                             caption = "",
                             qualityMode = OutboundQualityMode.STICKER,
                             isVoiceNote = false,
-                            durationSec = 0,
+                            // A sticker's sound length; the bridge sends the sound along (#403).
+                            durationSec = msg.durationSec,
                             forwardingScore = forwardingScore,
                             reuseMediaFromId = msg.id
                         ).map { Unit }
@@ -7385,6 +7421,11 @@ class WaRealtimeService : Service() {
                     dao.markStatusViewed(status.id)
 
                     if (status.isViewed) return@runCatching false
+                    // #574: a status kept past its 24 hours is gone on WhatsApp; never send a
+                    // receipt for it.
+                    if (System.currentTimeMillis() - status.timestamp > StealthMatrixManager.statusKeepWindowMs(StealthMatrixManager.STATUS_LIFETIME_HOURS)) {
+                        return@runCatching false
+                    }
                     val cfg = StealthMatrixManager.config.value
                     val sender = status.senderJid.trim()
                     val isOwnOrSystem = sender.isBlank() ||
@@ -7661,6 +7702,8 @@ class WaRealtimeService : Service() {
 
                 chatJids.distinct().forEach { jid ->
                     val latest = dao.getLatestMessageForChat(jid)
+                    // #569: the mute lives on the chat row; keep it so the chat comes back muted.
+                    dao.getChat(jid)?.takeIf { it.isMuted }?.let { KeptChatMutes.remember(appCtx, jid, it.muteEndTime) }
 
                     runCatching { mgr?.cancel(notificationIdForChat(jid)) }; refreshMessageGroupSummary(mgr)
                     UnreadMentionManager.clearChatMentions(jid)

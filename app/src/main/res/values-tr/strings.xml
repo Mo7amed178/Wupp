@@ -770,6 +770,7 @@
     <string name="contact_info_no">Hayır</string>
     <string name="contact_info_yes">Evet</string>
     <string name="chat_photo">Fotoğraf</string>
+    <string name="chat_album_items">%1$d fotoğraf ve video</string>
     <string name="chat_group_admin">Grup yöneticisi</string>
     <string name="chat_tap_to_load">Yüklemek için dokunun</string>
     <string name="chat_download_sticker">Çıkartmayı indir</string>
@@ -1468,6 +1469,7 @@
     <string name="chat_sticker_empty_title">Henüz çıkartma yok</string>
     <string name="chat_sticker_empty_desc">WhatsApp sohbetlerinde alınan veya gönderilen çıkartmalar burada otomatik olarak görünür.</string>
     <string name="chat_sticker_favorites_title">Favoriler</string>
+    <string name="chat_sticker_favorites_empty">Henüz favori çıkartma yok. Eklemek için bir çıkartmaya uzun bas. Telefonunda favorilere eklediklerin de burada görünür.</string>
     <string name="chat_sticker_recent_title">Son kullanılanlar</string>
     <string name="chat_sticker_create_title">Çıkartma oluştur</string>
     <string name="chat_sticker_empty_favorites">Henüz favori çıkartma yok.\nFavorilere eklemek için bir çıkartmaya uzun basın.</string>
@@ -2181,4 +2183,36 @@
     <string name="call_full_screen_allow">İzin ver</string>
     <string name="call_full_screen_not_now">Şimdi değil</string>
     <string name="call_full_screen_badge_on">Açık</string>
+    <string name="home_appearance_default_filter_title">Sohbetler şununla açılır</string>
+    <string name="notification_action_mute">Sessize al</string>
+    <string name="notification_action_muted">Sohbet sessize alındı</string>
+    <string name="notification_action_mute_failed">Bu sohbet sessize alınamadı</string>
+    <string name="settings_look_meta_ai_button_title">Meta AI düğmesi</string>
+    <string name="settings_look_meta_ai_button_subtitle">Yeni sohbet düğmesinin üstünde küçük bir Meta AI düğmesi gösterir. Wupp’ta bir Meta AI sohbetin olduğunda görünür.</string>
+    <string name="chat_lists_mute_all">Bu listedeki tüm sohbetleri sessize al</string>
+    <string name="chat_lists_unmute_all">Bu listedeki tüm sohbetlerin sesini aç</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d sohbet sessize alındı</item>
+        <item quantity="other">%1$d sohbet sessize alındı</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">%1$d sohbetin sesi açıldı</item>
+        <item quantity="other">%1$d sohbetin sesi açıldı</item>
+    </plurals>
+    <string name="settings_status_keep_title">Durumları şu süre sakla</string>
+    <string name="settings_status_keep_subtitle">Başkalarının durumları WhatsApp’ta kaybolsa bile Wupp’ta bu süre kalır. Seninkiler yine 24 saat sonra gider. Daha uzun süre daha çok yer kaplar.</string>
+    <string name="settings_status_keep_default">24 saat (WhatsApp gibi)</string>
+    <string name="reaction_quick_add_add_to_list">Listeye ekle</string>
+    <string name="reaction_saved_added">%1$s tepkilerine eklendi. Kaldırmak için orada uzun bas.</string>
+    <string name="reaction_saved_removed">%1$s tepkilerinden kaldırıldı</string>
+    <string name="settings_message_tone_title">Mesaj sesi</string>
+    <string name="settings_message_tone_subtitle">Telefon ayarlarından bir ses seç</string>
+    <string name="settings_call_ringtone_title">Arama zil sesi</string>
+    <string name="settings_call_ringtone_default">Telefonun zil sesi</string>
+    <string name="settings_call_ringtone_silent">Sessiz (yalnızca titreşim)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d gün</item>
+        <item quantity="other">%1$d gün</item>
+    </plurals>
+    <string name="share_nothing_readable">Wupp paylaşılan içeriği okuyamadı. Yeniden paylaşmayı dene.</string>
 </resources>

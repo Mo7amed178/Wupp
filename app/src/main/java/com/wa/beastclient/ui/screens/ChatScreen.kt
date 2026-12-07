@@ -74,6 +74,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -169,6 +170,7 @@ import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.icons.WuppGlyphs
 import com.wa.beastclient.ui.components.TypingBubble
 import com.wa.beastclient.ui.components.MediaOrigins
+import com.wa.beastclient.ui.components.MediaAlbum
 import com.wa.beastclient.ui.components.trackMediaOrigin
 import com.wa.beastclient.ui.components.typingKindOf
 import com.wa.beastclient.ui.components.typingStatusLabel
@@ -542,6 +544,8 @@ fun ChatScreen(
     var pendingGhostGuardAction by remember(chatJid) { mutableStateOf<(() -> Unit)?>(null) }
     var ghostGuardDontAskAgain by remember(chatJid) { mutableStateOf(false) }
     var pendingStickerConfirmFile by remember(chatJid) { mutableStateOf<File?>(null) }
+    // The sticker message a pending sticker came from, so its sound goes along (#403).
+    var pendingStickerSource by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
     var pendingColdStartAction by remember(chatJid) { mutableStateOf<(() -> Unit)?>(null) }
     val runWithGhostGuardOnly: (() -> Unit) -> Unit = { action ->
         if (stealthConfig.ghostPresence && stealthConfig.ghostOutboundGuardPrompt) {
@@ -562,16 +566,18 @@ fun ChatScreen(
     }
     // Declared here (not further down) so stickers can be sent as a reply too.
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
-    val sendStickerWithConfirm: (File) -> Unit = { file ->
+    val sendStickerWithConfirm: (File, MessageEntity?) -> Unit = { file, source ->
         if (stealthConfig.confirmStickerSend) {
             pendingStickerConfirmFile = file
+            pendingStickerSource = source
         } else {
             runWithOutboundGuard {
                 viewModel.sendSticker(
                     chatJid,
                     file,
                     allowUnsavedColdStart = allowUnsavedColdStartFlag,
-                    quoted = replyTarget
+                    quoted = replyTarget,
+                    source = source
                 )
                 replyTarget = null
             }
@@ -1042,13 +1048,14 @@ fun ChatScreen(
     }
     // Long texts open in place with "Read more"; the message's top stays where you were
     // reading. Meta AI's own answers show whole, like WhatsApp, so you can read them as typed.
-    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Boolean>() }
+    // A very long text opens step by step: each "Read more" shows the next part (#581).
+    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Int>() }
     val readMore = remember(readingKeeper, isBotChat, expandedLongTexts) {
         ReadMoreState(
-            isExpanded = { id -> expandedLongTexts[id] == true },
+            openedSteps = { id -> expandedLongTexts[id] ?: 0 },
             expand = { id ->
                 readingKeeper.keepTopOf(id)
-                expandedLongTexts[id] = true
+                expandedLongTexts[id] = (expandedLongTexts[id] ?: 0) + 1
             },
             canCollapse = { m -> !(isBotChat && !m.isFromMe) }
         )
@@ -1348,6 +1355,8 @@ fun ChatScreen(
     var showReactionEmojiInput by remember { mutableStateOf(false) }
     var editMessageDialogTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var mediaLightboxTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    // The album page (all photos and videos of one album), by message id.
+    var albumPageIds by remember(chatJid) { mutableStateOf<List<String>?>(null) }
     var pendingViewOnceSheetTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var activeStickerActionMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var pdfViewerTarget by remember { mutableStateOf<Pair<File, String>?>(null) }
@@ -1427,6 +1436,27 @@ fun ChatScreen(
             else -> {
                 actionMenuTarget = tapped
             }
+        }
+    }
+    // Long-press on an album selects all of it, like WhatsApp; again clears it.
+    val toggleAlbumSelection: (List<MessageEntity>) -> Unit = { items ->
+        showMoreReactionEmojis = false
+        showSelectionOverflow = false
+        val allSelected = items.all { selectedMessages.containsKey(it.id) }
+        if (allSelected) {
+            val next = selectedMessages - items.map { it.id }.toSet()
+            if (next.size == 1) {
+                actionMenuTarget = next.values.first()
+                selectedMessages = emptyMap()
+            } else {
+                selectedMessages = next
+            }
+        } else {
+            val base = LinkedHashMap(selectedMessages)
+            actionMenuTarget?.let { base[it.id] = it }
+            actionMenuTarget = null
+            items.forEach { base[it.id] = it }
+            selectedMessages = base
         }
     }
 
@@ -2572,8 +2602,21 @@ fun ChatScreen(
                         ) {
                             return@items
                         }
+                        // Photos and videos sent together: the newest one draws the whole album,
+                        // the others draw nothing.
+                        val albumRun = MediaAlbum.runAt(
+                            index = index,
+                            count = pagedItems.itemCount,
+                            peek = { pagedItems.peek(it) },
+                            skip = { isHiddenPlaceholderMessage(it) || isAnnouncementReply(it) }
+                        )
+                        if (albumRun != null && albumRun.newestIndex != index) {
+                            return@items
+                        }
+                        val albumItems = albumRun?.items.orEmpty()
                         // Remember: reverseLayout=true -> index + 1 is visually ABOVE index
-                        var nextVisibleIdx = index + 1
+                        // (for an album, above its oldest item).
+                        var nextVisibleIdx = (albumRun?.oldestIndex ?: index) + 1
                         var above: MessageEntity? = null
                         // True when the message above isn't loaded yet. Then we can't tell the day,
                         // so no date pill is drawn (it used to show a wrong extra one mid-day).
@@ -2626,7 +2669,8 @@ fun ChatScreen(
                             below.isFromMe != msg.isFromMe ||
                             (msgSenderKey.isBlank() && belowSenderKey.isNotBlank()) ||
                             belowSenderKey != msgSenderKey
-                        val isSelected = actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id)
+                        val isSelected = actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id) ||
+                            albumItems.any { selectedMessages.containsKey(it.id) }
                         val isHighlighted = highlightedMessageId == msg.id
                         val rowBgColor by animateColorAsState(
                             targetValue = when {
@@ -2836,15 +2880,20 @@ fun ChatScreen(
                                     }
                                 }
                                 val isInSelectionMode = actionMenuTarget != null || selectedMessages.isNotEmpty()
-                                val isMsgSelected = actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id)
+                                val isMsgSelected = actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id) ||
+                                    albumItems.any { selectedMessages.containsKey(it.id) }
                                 val reportBubbleBounds: (androidx.compose.ui.geometry.Rect) -> Unit = { rect ->
                                     messageBoundsInRoot[msg.id] = rect
                                 }
-                                val handleQuickForward: (() -> Unit)? = if (
-                                    com.wa.beastclient.core.service.WaRealtimeService.isForwardableMessageType(msg)
-                                ) {
-                                    { forwardTarget = msg }
-                                } else null
+                                val handleQuickForward: (() -> Unit)? = when {
+                                    albumItems.isNotEmpty() -> if (albumItems.all { hasLocalMediaFile(it) }) {
+                                        { forwardTargets = albumItems }
+                                    } else null
+                                    com.wa.beastclient.core.service.WaRealtimeService.isForwardableMessageType(msg) -> {
+                                        { forwardTarget = msg }
+                                    }
+                                    else -> null
+                                }
                                 if (isChannel || isGroupComposerBlocked) {
                                     MessageBubbleRow(
                                         msg = msg,
@@ -2902,7 +2951,13 @@ fun ChatScreen(
                                         hideContactNames = stealthConfig.hidesNamesIn(chatJid),
                                         hideProfilePictures = stealthConfig.hidesDpsIn(chatJid),
                                         pollVoterName = pollVoterName,
-                                        onPollVote = onPollVote
+                                        onPollVote = onPollVote,
+                                        album = albumItems,
+                                        isAlbumItemDownloading = { id -> downloadingMediaIds.contains(id) },
+                                        onOpenAlbumItem = { item -> mediaLightboxTarget = item },
+                                        onDownloadAlbumItem = { item, user -> viewModel.requestMediaDownload(item, userInitiated = user) },
+                                        onOpenAlbum = { albumPageIds = albumItems.map { it.id } },
+                                        onLongPressAlbum = { toggleAlbumSelection(albumItems) }
                                     )
                                 } else {
                                     SwipeToReplyBox(onReply = { startReplyTo(msg) }) {
@@ -2961,7 +3016,13 @@ fun ChatScreen(
                                             hideContactNames = stealthConfig.hidesNamesIn(chatJid),
                                             hideProfilePictures = stealthConfig.hidesDpsIn(chatJid),
                                             pollVoterName = pollVoterName,
-                                            onPollVote = onPollVote
+                                            onPollVote = onPollVote,
+                                            album = albumItems,
+                                            isAlbumItemDownloading = { id -> downloadingMediaIds.contains(id) },
+                                            onOpenAlbumItem = { item -> mediaLightboxTarget = item },
+                                            onDownloadAlbumItem = { item, user -> viewModel.requestMediaDownload(item, userInitiated = user) },
+                                            onOpenAlbum = { albumPageIds = albumItems.map { it.id } },
+                                            onLongPressAlbum = { toggleAlbumSelection(albumItems) }
                                         )
                                     }
                                 }
@@ -3337,7 +3398,12 @@ fun ChatScreen(
                                             .padding(top = 6.dp)
                                             .width(panelWidth)
                                     ) {
-                                        val gridRows = remember { (EXTRA_REACTION_EMOJIS + "").chunked(REACTION_PANEL_COLUMNS) }
+                                        // #456: emojis you added come first; long-press one to take it off.
+                                        val savedReactionEmojis = stealthConfig.savedReactionEmojis
+                                        val gridRows = remember(savedReactionEmojis) {
+                                            (savedReactionEmojis + EXTRA_REACTION_EMOJIS.filter { it !in savedReactionEmojis } + "")
+                                                .chunked(REACTION_PANEL_COLUMNS)
+                                        }
                                         Column(
                                             modifier = Modifier
                                                 .border(
@@ -3361,9 +3427,14 @@ fun ChatScreen(
                                                                 .height(38.dp)
                                                                 .expressivePressScale(cellInteraction, pressedScale = 0.80f)
                                                                 .clip(CircleShape)
-                                                                .clickable(
+                                                                .combinedClickable(
                                                                     interactionSource = cellInteraction,
-                                                                    indication = null
+                                                                    indication = null,
+                                                                    onLongClick = if (emoji in savedReactionEmojis) {
+                                                                        { viewModel.removeSavedReactionEmoji(emoji) }
+                                                                    } else {
+                                                                        null
+                                                                    }
                                                                 ) {
                                                                     if (isAnyEmojiCell) {
                                                                         showReactionEmojiInput = true
@@ -3419,7 +3490,11 @@ fun ChatScreen(
                                         showMoreReactionEmojis = false
                                         showSelectionOverflow = false
                                     },
-                                    onDismiss = { showReactionEmojiInput = false }
+                                    onDismiss = { showReactionEmojiInput = false },
+                                    onAddToList = { emoji ->
+                                        viewModel.addSavedReactionEmoji(emoji)
+                                        showReactionEmojiInput = false
+                                    }
                                 )
                             }
 
@@ -4889,17 +4964,17 @@ fun ChatScreen(
                                     if (!path.isNullOrBlank()) {
                                         val file = File(path)
                                         if (file.exists() && file.length() > 0L) {
-                                            sendStickerWithConfirm(file)
+                                            sendStickerWithConfirm(file, stickerMsg)
                                         }
                                     }
                                 },
                                 onSendBuiltinSticker = { builtinSticker ->
-                                    sendStickerWithConfirm(builtinSticker.file)
+                                    sendStickerWithConfirm(builtinSticker.file, null)
                                 },
                                 onSendCustomSticker = { customSticker ->
                                     val file = File(customSticker.filePath)
                                     if (file.exists() && file.length() > 0L) {
-                                        sendStickerWithConfirm(file)
+                                        sendStickerWithConfirm(file, null)
                                     }
                                 },
                                 onDeleteCustomSticker = { customSticker ->
@@ -4910,7 +4985,8 @@ fun ChatScreen(
                                 },
                                 onCreateSticker = {
                                     showStickerStudioDialog = true
-                                }
+                                },
+                                onStickerTabShown = { viewModel.fetchSyncedFavoriteStickers() }
                             )
                         }
                     }
@@ -6112,6 +6188,30 @@ fun ChatScreen(
         )
     }
 
+    albumPageIds?.let { ids ->
+        val items = ids.mapNotNull { id -> loadedMessagesById[id] }
+        if (items.isEmpty()) {
+            albumPageIds = null
+        } else {
+            val first = items.first()
+            MediaAlbumPage(
+                items = items,
+                title = if (first.isFromMe) appString(R.string.ui_call_you) else resolveSenderDisplayInfo(
+                    rawJidOrText = first.senderJid,
+                    explicitName = first.senderName,
+                    isSelf = false,
+                    participantMeta = participantMeta,
+                    chatsByJid = chatsByJid,
+                    senderPushByJid = senderPushByJid
+                ).primary.ifBlank { chat?.name.orEmpty() },
+                isItemDownloading = { id -> downloadingMediaIds.contains(id) },
+                onOpenItem = { item -> mediaLightboxTarget = item },
+                onDownloadItem = { item -> viewModel.requestMediaDownload(item, userInitiated = true) },
+                onDismiss = { albumPageIds = null }
+            )
+        }
+    }
+
     // Full-screen Media / View Once Lightbox
     mediaLightboxTarget?.let { target ->
         val galleryItems by remember(chatJid, target.isViewOnce) {
@@ -6280,7 +6380,10 @@ fun ChatScreen(
     pendingStickerConfirmFile?.let { stickerFile ->
         // #267: preview the sticker before it goes out.
         AlertDialog(
-            onDismissRequest = { pendingStickerConfirmFile = null },
+            onDismissRequest = {
+                pendingStickerConfirmFile = null
+                pendingStickerSource = null
+            },
             containerColor = colors.elevatedBar,
             titleContentColor = colors.textPrimary,
             title = { Text(stringResource(R.string.sticker_confirm_title), fontWeight = FontWeight.SemiBold) },
@@ -6297,13 +6400,16 @@ fun ChatScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        val source = pendingStickerSource
                         pendingStickerConfirmFile = null
+                        pendingStickerSource = null
                         runWithOutboundGuard {
                             viewModel.sendSticker(
                                 chatJid,
                                 stickerFile,
                                 allowUnsavedColdStart = allowUnsavedColdStartFlag,
-                                quoted = replyTarget
+                                quoted = replyTarget,
+                                source = source
                             )
                             replyTarget = null
                         }
@@ -6313,7 +6419,10 @@ fun ChatScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingStickerConfirmFile = null }) {
+                TextButton(onClick = {
+                    pendingStickerConfirmFile = null
+                    pendingStickerSource = null
+                }) {
                     Text(stringResource(R.string.common_cancel), color = colors.textSecondary)
                 }
             }
@@ -6699,7 +6808,7 @@ private fun ActionSheetRow(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MessageBubbleRow(
+internal fun MessageBubbleRow(
     msg: MessageEntity,
     isGroup: Boolean,
     isChannel: Boolean = false,
@@ -6747,7 +6856,14 @@ private fun MessageBubbleRow(
     hideContactNames: Boolean = false,
     hideProfilePictures: Boolean = false,
     pollVoterName: (com.wa.beastclient.data.db.PollVoteEntity) -> String = { it.voterJid.substringBefore("@") },
-    onPollVote: ((List<String>) -> Unit)? = null
+    onPollVote: ((List<String>) -> Unit)? = null,
+    // Photos and videos sent together, oldest first; drawn as one 2×2 grid when not empty.
+    album: List<MessageEntity> = emptyList(),
+    isAlbumItemDownloading: (String) -> Boolean = { false },
+    onOpenAlbumItem: (MessageEntity) -> Unit = {},
+    onDownloadAlbumItem: (MessageEntity, Boolean) -> Unit = { _, _ -> },
+    onOpenAlbum: () -> Unit = {},
+    onLongPressAlbum: () -> Unit = onLongPress
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
@@ -6894,6 +7010,11 @@ private fun MessageBubbleRow(
         else -> 305.dp
     }
     val showGroupGutter = isGroup && !effectiveOutgoing
+    // Forward button beside a downloaded photo or video (an album passes it only when all of it is).
+    val showQuickForward = isMediaCard && (hasVaultFile || album.isNotEmpty()) &&
+        onQuickForward != null && !isSelectionMode && !isChannel
+    // The button sits in the row's side margin; without this it was squeezed out on narrow phones.
+    val quickForwardRoom = if (showQuickForward) QUICK_FORWARD_BUTTON_DP.dp + 8.dp else 0.dp
     val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
     val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
 
@@ -6912,14 +7033,14 @@ private fun MessageBubbleRow(
             .padding(
                 start = when {
                     isChannel -> 4.dp
-                    effectiveOutgoing -> 52.dp
+                    effectiveOutgoing -> (52.dp - quickForwardRoom).coerceAtLeast(0.dp)
                     else -> nonTailStartAlign
                 },
                 end = when {
                     isChannel -> 4.dp
                     effectiveOutgoing -> nonTailEndAlign
-                    showGroupGutter -> 34.dp
-                    else -> 48.dp
+                    showGroupGutter -> (34.dp - quickForwardRoom).coerceAtLeast(0.dp)
+                    else -> (48.dp - quickForwardRoom).coerceAtLeast(0.dp)
                 }
             ),
         horizontalArrangement = when {
@@ -6960,12 +7081,12 @@ private fun MessageBubbleRow(
                 Spacer(modifier = Modifier.width(34.dp))
             }
         }
-        if (effectiveOutgoing && isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel) {
+        if (effectiveOutgoing && showQuickForward && onQuickForward != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterVertically)
-                    .padding(end = 10.dp)
-                    .size(30.dp)
+                    .padding(end = 8.dp)
+                    .size(QUICK_FORWARD_BUTTON_DP.dp)
                     .clip(CircleShape)
                     .background(if (colors.isDark) Color(0xD41F2428) else Color(0xE0FFFFFF))
                     .clickable(onClick = onQuickForward),
@@ -6975,11 +7096,14 @@ private fun MessageBubbleRow(
                     imageVector = Icons.AutoMirrored.Rounded.Forward,
                     contentDescription = appString(R.string.chat_forward_media),
                     tint = if (colors.isDark) Color.White else colors.textPrimary,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
         Column(
+            // Measured after the forward button, so the bubble narrows a little rather than
+            // pushing the button off a narrow screen.
+            modifier = Modifier.weight(1f, fill = false),
             horizontalAlignment = if (effectiveOutgoing) Alignment.End else Alignment.Start
         ) {
         Box(
@@ -7007,7 +7131,7 @@ private fun MessageBubbleRow(
                         msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF" -> onRequestDownload()
                     }
                 },
-                onLongClick = onLongPress
+                onLongClick = if (album.isNotEmpty()) onLongPressAlbum else onLongPress
             )
             .padding(start = sideStartPad, end = sideEndPad, top = topBottomPad, bottom = topBottomPad)
         ) {
@@ -7540,6 +7664,19 @@ private fun MessageBubbleRow(
                     }
 
                     // Photo / Video / GIF (auto-download images/GIFs; videos stay tap-to-download)
+                    album.isNotEmpty() -> {
+                        MediaAlbumGrid(
+                            items = album,
+                            newest = msg,
+                            isSelectionMode = isSelectionMode,
+                            isItemDownloading = isAlbumItemDownloading,
+                            onOpenItem = onOpenAlbumItem,
+                            onDownloadItem = onDownloadAlbumItem,
+                            onOpenAlbum = onOpenAlbum,
+                            onToggleSelect = onToggleSelect,
+                            onLongPress = onLongPressAlbum
+                        )
+                    }
                     msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF" -> {
                         val localFile = remember(msg.localMediaPath) {
                             msg.localMediaPath?.takeIf { it.isNotBlank() }?.let { p ->
@@ -8202,12 +8339,12 @@ private fun MessageBubbleRow(
             }
         }
         }
-        if (!effectiveOutgoing && isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel) {
+        if (!effectiveOutgoing && showQuickForward && onQuickForward != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterVertically)
-                    .padding(start = 10.dp)
-                    .size(30.dp)
+                    .padding(start = 8.dp)
+                    .size(QUICK_FORWARD_BUTTON_DP.dp)
                     .clip(CircleShape)
                     .background(if (colors.isDark) Color(0xD41F2428) else Color(0xE0FFFFFF))
                     .clickable(onClick = onQuickForward),
@@ -8217,7 +8354,7 @@ private fun MessageBubbleRow(
                     imageVector = Icons.AutoMirrored.Rounded.Forward,
                     contentDescription = appString(R.string.chat_forward_media),
                     tint = if (colors.isDark) Color.White else colors.textPrimary,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
@@ -8288,7 +8425,7 @@ private fun formatChatDateHeader(timestamp: Long): String {
 }
 
 @Composable
-private fun DateHeaderPill(timestamp: Long) {
+internal fun DateHeaderPill(timestamp: Long) {
     val colors = LocalWaColors.current
     // Solid enough to read over any bubble it floats above, with brighter text.
     val pillBg = if (colors.isDark) Color(0xFA1B2127) else Color(0xFAECF2F6)
@@ -9225,7 +9362,7 @@ private fun formatVideoDuration(seconds: Int): String {
     return String.format(Locale.US, "%d:%02d", mins, rem)
 }
 
-private data class SenderDisplayInfo(
+internal data class SenderDisplayInfo(
     val primary: String,
     val secondaryPhone: String = "",
     val keyForColor: String = primary
@@ -10101,3 +10238,298 @@ private fun stickerPreviewFile(context: android.content.Context, messageId: Stri
  * moment can never send a played receipt you turned off.
  */
 internal fun playedReceiptsBlocked(sendPlayed: Boolean?): Boolean = sendPlayed != true
+
+/** Size of the round forward button beside photos and videos (WhatsApp's is about this big). */
+private const val QUICK_FORWARD_BUTTON_DP = 36
+
+private fun hasLocalMediaFile(m: MessageEntity): Boolean =
+    !m.localMediaPath.isNullOrBlank() && File(m.localMediaPath).let { it.exists() && it.length() > 0L }
+
+/**
+ * Photos and videos sent together, as one bubble: a 2×2 grid like WhatsApp, with "+N" on the
+ * last tile when there are more. Tapping a tile opens it full screen; "+N" opens the album page.
+ */
+@Composable
+private fun MediaAlbumGrid(
+    items: List<MessageEntity>,
+    newest: MessageEntity,
+    isSelectionMode: Boolean,
+    isItemDownloading: (String) -> Boolean,
+    onOpenItem: (MessageEntity) -> Unit,
+    onDownloadItem: (MessageEntity, Boolean) -> Unit,
+    onOpenAlbum: () -> Unit,
+    onToggleSelect: () -> Unit,
+    onLongPress: () -> Unit
+) {
+    val showSeconds = LocalWuppShowSeconds.current
+    val use24Hour = LocalWuppUse24Hour.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp.toFloat()
+    val gap = 3.dp
+    val gridWidth = MediaBubbleSizing.maxWidthFor(screenWidthDp).dp
+    val tileSize = (gridWidth - gap) / 2
+    val cornerRadius = (LocalWuppBubbleRadiusDp.current.toFloat() - 3f).coerceAtLeast(4f).dp
+    val shown = items.take(MediaAlbum.GRID_TILES)
+    val extra = MediaAlbum.hiddenCount(items.size)
+    Box(
+        modifier = Modifier
+            .width(gridWidth)
+            .clip(RoundedCornerShape(cornerRadius))
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            shown.chunked(2).forEachIndexed { rowIdx, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEachIndexed { colIdx, item ->
+                        val isPlusTile = extra > 0 && rowIdx * 2 + colIdx == MediaAlbum.GRID_TILES - 1
+                        MediaAlbumTile(
+                            item = item,
+                            size = tileSize,
+                            plusCount = if (isPlusTile) extra else 0,
+                            isDownloading = isItemDownloading(item.id),
+                            onClick = {
+                                when {
+                                    isSelectionMode -> onToggleSelect()
+                                    isPlusTile -> onOpenAlbum()
+                                    !item.localMediaPath.isNullOrBlank() -> onOpenItem(item)
+                                    else -> onDownloadItem(item, true)
+                                }
+                            },
+                            onLongPress = onLongPress,
+                            onAutoDownload = { onDownloadItem(item, false) }
+                        )
+                    }
+                }
+            }
+        }
+        // The time of the newest item, over the last tile.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 8.dp, bottom = 6.dp)
+        ) {
+            MessageMetaCluster(
+                timeText = formatMessageClock(newest.timestamp, includeSeconds = showSeconds, use24Hour = use24Hour),
+                isEdited = false,
+                isEphemeral = newest.isEphemeral,
+                isFromMe = newest.isFromMe,
+                deliveryStatus = newest.deliveryStatus,
+                tintOverride = Color.White.copy(alpha = 0.94f),
+                isPinned = newest.isPinned,
+                compact = true
+            )
+        }
+    }
+}
+
+/** One square tile of an album: the picture, or its blurred preview with a download button. */
+@Composable
+private fun MediaAlbumTile(
+    item: MessageEntity,
+    size: androidx.compose.ui.unit.Dp,
+    plusCount: Int,
+    isDownloading: Boolean,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+    onAutoDownload: () -> Unit,
+    modifier: Modifier = Modifier.size(size)
+) {
+    val colors = LocalWaColors.current
+    val isVideo = item.msgType == "VIDEO" || item.mimeType.startsWith("video/", ignoreCase = true)
+    val localFile = remember(item.localMediaPath) {
+        item.localMediaPath?.takeIf { it.isNotBlank() }?.let { p ->
+            File(p).takeIf { it.exists() && it.length() > 0L }
+        }
+    }
+    val previewKey = localFile?.let { mediaPreviewCacheKey(it.absolutePath, isVideo) }
+    val settled = LocalScreenSettled.current
+    val preview by produceState(
+        initialValue = previewKey?.let { MediaPreviewCache.get(it)?.bitmap },
+        key1 = localFile?.absolutePath,
+        key2 = isVideo
+    ) {
+        if (localFile != null && previewKey != null && value == null) {
+            awaitScreenSettled(settled)
+            value = withContext(Dispatchers.IO) { loadMediaPreviewMeta(localFile.absolutePath, isVideo).bitmap }
+        }
+    }
+    val thumbContext = LocalContext.current
+    val needsThumb = preview == null
+    val thumb by produceState(
+        initialValue = if (needsThumb) MediaThumbs.cachedBlurred(item.id) else null,
+        item.id,
+        needsThumb
+    ) {
+        if (needsThumb && value == null) {
+            value = withContext(Dispatchers.IO) { MediaThumbs.loadBlurred(thumbContext, item.id) }
+        }
+    }
+    // Photos fetch on their own like a single photo does; videos wait for a tap.
+    LaunchedEffect(item.id, localFile != null) {
+        if (localFile == null && !isVideo && !isDownloading) onAutoDownload()
+    }
+    Box(
+        modifier = modifier
+            .trackMediaOrigin(item.id)
+            .background(colors.quotedBg)
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
+        contentAlignment = Alignment.Center
+    ) {
+        val picture = preview ?: thumb
+        if (picture != null) {
+            Image(
+                bitmap = picture,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        if (plusCount > 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.62f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "+$plusCount",
+                    color = Color.White,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            return@Box
+        }
+        if (localFile == null) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isDownloading) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = appString(R.string.chat_doc_download, item.msgType),
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        } else if (isVideo) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.5f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = appString(R.string.chat_play_video),
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+        if (isVideo && item.durationSec > 0) {
+            Text(
+                text = formatVideoDuration(item.durationSec),
+                color = Color.White,
+                fontSize = WuppTextSize.Caption,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 6.dp, bottom = 5.dp)
+            )
+        }
+    }
+}
+
+/** Every photo and video of one album, full width, like WhatsApp's album page. */
+@Composable
+private fun MediaAlbumPage(
+    items: List<MessageEntity>,
+    title: String,
+    isItemDownloading: (String) -> Boolean,
+    onOpenItem: (MessageEntity) -> Unit,
+    onDownloadItem: (MessageEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalWaColors.current
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.chatCanvas)
+                .statusBarsPadding()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = appString(R.string.full_screen_status_viewer_back),
+                        tint = colors.textPrimary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = colors.textPrimary,
+                        fontSize = WuppTextSize.Title,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = appString(R.string.chat_album_items, items.size),
+                        color = colors.textSecondary,
+                        fontSize = WuppTextSize.BodySmall
+                    )
+                }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(count = items.size, key = { items[it].id }) { i ->
+                    val item = items[i]
+                    val ratio = if (item.mediaWidth > 0 && item.mediaHeight > 0) {
+                        (item.mediaWidth.toFloat() / item.mediaHeight).coerceIn(0.5f, 2f)
+                    } else 1f
+                    MediaAlbumTile(
+                        item = item,
+                        size = 0.dp,
+                        plusCount = 0,
+                        isDownloading = isItemDownloading(item.id),
+                        onClick = {
+                            if (!item.localMediaPath.isNullOrBlank()) onOpenItem(item) else onDownloadItem(item)
+                        },
+                        onLongPress = {},
+                        onAutoDownload = {},
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(ratio)
+                            .clip(RoundedCornerShape(WuppRadius.Small))
+                    )
+                }
+            }
+        }
+    }
+}

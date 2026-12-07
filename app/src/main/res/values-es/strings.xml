@@ -94,6 +94,7 @@
     <string name="chat_sticker_empty_title">Todavía no hay stickers</string>
     <string name="chat_sticker_empty_desc">Los stickers que recibas o envíes en tus chats de WhatsApp aparecerán aquí automáticamente.</string>
     <string name="chat_sticker_favorites_title">Favoritos</string>
+    <string name="chat_sticker_favorites_empty">Aún no tienes stickers favoritos. Mantén pulsado un sticker para añadirlo. Los que añadas a Favoritos en tu teléfono también aparecen aquí.</string>
     <string name="chat_sticker_recent_title">Recientes</string>
     <string name="chat_sticker_create_title">Crear sticker</string>
     <string name="chat_sticker_empty_favorites">Aún no tienes stickers favoritos.\nMantén pulsado un sticker para añadirlo a favoritos.</string>
@@ -1126,6 +1127,7 @@
     <string name="contact_info_no">No</string>
     <string name="contact_info_yes">Sí</string>
     <string name="chat_photo">Foto</string>
+    <string name="chat_album_items">%1$d fotos y videos</string>
     <string name="chat_group_admin">Admin. del grupo</string>
     <string name="chat_tap_to_load">Toca para cargar</string>
     <string name="chat_download_sticker">Descargar sticker</string>
@@ -2186,4 +2188,36 @@
     <string name="call_full_screen_allow">Permitir</string>
     <string name="call_full_screen_not_now">Ahora no</string>
     <string name="call_full_screen_badge_on">Activo</string>
+    <string name="home_appearance_default_filter_title">Chats se abre en</string>
+    <string name="notification_action_mute">Silenciar</string>
+    <string name="notification_action_muted">Chat silenciado</string>
+    <string name="notification_action_mute_failed">No se pudo silenciar este chat</string>
+    <string name="settings_look_meta_ai_button_title">Botón de Meta AI</string>
+    <string name="settings_look_meta_ai_button_subtitle">Muestra un pequeño botón de Meta AI encima de Nuevo chat. Aparece cuando ya tienes un chat con Meta AI en Wupp.</string>
+    <string name="chat_lists_mute_all">Silenciar todos los chats de esta lista</string>
+    <string name="chat_lists_unmute_all">Quitar el silencio a todos los chats de esta lista</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d chat silenciado</item>
+        <item quantity="other">%1$d chats silenciados</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">%1$d chat sin silenciar</item>
+        <item quantity="other">%1$d chats sin silenciar</item>
+    </plurals>
+    <string name="settings_status_keep_title">Conservar estados durante</string>
+    <string name="settings_status_keep_subtitle">Los estados de los demás se quedan en Wupp este tiempo, aunque desaparezcan en WhatsApp. Los tuyos se van a las 24 horas. Más tiempo ocupa más espacio.</string>
+    <string name="settings_status_keep_default">24 horas (como WhatsApp)</string>
+    <string name="reaction_quick_add_add_to_list">Añadir a la lista</string>
+    <string name="reaction_saved_added">%1$s añadido a tus reacciones. Mantenlo pulsado ahí para quitarlo.</string>
+    <string name="reaction_saved_removed">%1$s quitado de tus reacciones</string>
+    <string name="settings_message_tone_title">Tono de mensajes</string>
+    <string name="settings_message_tone_subtitle">Elige un sonido en los ajustes del teléfono</string>
+    <string name="settings_call_ringtone_title">Tono de llamada</string>
+    <string name="settings_call_ringtone_default">Tono del teléfono</string>
+    <string name="settings_call_ringtone_silent">Silencio (solo vibrar)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d día</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <string name="share_nothing_readable">Wupp no pudo leer lo que se compartió. Intenta compartirlo de nuevo.</string>
 </resources>

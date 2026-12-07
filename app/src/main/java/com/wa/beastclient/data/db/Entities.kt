@@ -200,7 +200,10 @@ data class MessageEntity(
     val isForwarded: Boolean = false,
     /** WhatsApp's forward count: 0 on a first forward, 5 or more shows "Forwarded many times". */
     @ColumnInfo(name = "forwarding_score", defaultValue = "0")
-    val forwardingScore: Int = 0
+    val forwardingScore: Int = 0,
+    /** Photos and videos sent together share their album's id; the chat shows them in one bubble. */
+    @ColumnInfo(name = "album_parent_id", defaultValue = "")
+    val albumParentId: String = ""
 )
 
 @Fts4(contentEntity = MessageEntity::class)
