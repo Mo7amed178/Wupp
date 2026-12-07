@@ -1048,13 +1048,14 @@ fun ChatScreen(
     }
     // Long texts open in place with "Read more"; the message's top stays where you were
     // reading. Meta AI's own answers show whole, like WhatsApp, so you can read them as typed.
-    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Boolean>() }
+    // A very long text opens step by step: each "Read more" shows the next part (#581).
+    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Int>() }
     val readMore = remember(readingKeeper, isBotChat, expandedLongTexts) {
         ReadMoreState(
-            isExpanded = { id -> expandedLongTexts[id] == true },
+            openedSteps = { id -> expandedLongTexts[id] ?: 0 },
             expand = { id ->
                 readingKeeper.keepTopOf(id)
-                expandedLongTexts[id] = true
+                expandedLongTexts[id] = (expandedLongTexts[id] ?: 0) + 1
             },
             canCollapse = { m -> !(isBotChat && !m.isFromMe) }
         )
