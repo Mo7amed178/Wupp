@@ -545,6 +545,8 @@ fun ChatScreen(
     var pendingGhostGuardAction by remember(chatJid) { mutableStateOf<(() -> Unit)?>(null) }
     var ghostGuardDontAskAgain by remember(chatJid) { mutableStateOf(false) }
     var pendingStickerConfirmFile by remember(chatJid) { mutableStateOf<File?>(null) }
+    // The sticker message a pending sticker came from, so its sound goes along (#403).
+    var pendingStickerSource by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
     var pendingColdStartAction by remember(chatJid) { mutableStateOf<(() -> Unit)?>(null) }
     val runWithGhostGuardOnly: (() -> Unit) -> Unit = { action ->
         if (stealthConfig.ghostPresence && stealthConfig.ghostOutboundGuardPrompt) {
@@ -565,16 +567,18 @@ fun ChatScreen(
     }
     // Declared here (not further down) so stickers can be sent as a reply too.
     var replyTarget by remember { mutableStateOf<MessageEntity?>(null) }
-    val sendStickerWithConfirm: (File) -> Unit = { file ->
+    val sendStickerWithConfirm: (File, MessageEntity?) -> Unit = { file, source ->
         if (stealthConfig.confirmStickerSend) {
             pendingStickerConfirmFile = file
+            pendingStickerSource = source
         } else {
             runWithOutboundGuard {
                 viewModel.sendSticker(
                     chatJid,
                     file,
                     allowUnsavedColdStart = allowUnsavedColdStartFlag,
-                    quoted = replyTarget
+                    quoted = replyTarget,
+                    source = source
                 )
                 replyTarget = null
             }
@@ -1045,13 +1049,14 @@ fun ChatScreen(
     }
     // Long texts open in place with "Read more"; the message's top stays where you were
     // reading. Meta AI's own answers show whole, like WhatsApp, so you can read them as typed.
-    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Boolean>() }
+    // A very long text opens step by step: each "Read more" shows the next part (#581).
+    val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Int>() }
     val readMore = remember(readingKeeper, isBotChat, expandedLongTexts) {
         ReadMoreState(
-            isExpanded = { id -> expandedLongTexts[id] == true },
+            openedSteps = { id -> expandedLongTexts[id] ?: 0 },
             expand = { id ->
                 readingKeeper.keepTopOf(id)
-                expandedLongTexts[id] = true
+                expandedLongTexts[id] = (expandedLongTexts[id] ?: 0) + 1
             },
             canCollapse = { m -> !(isBotChat && !m.isFromMe) }
         )
@@ -4960,17 +4965,17 @@ fun ChatScreen(
                                     if (!path.isNullOrBlank()) {
                                         val file = File(path)
                                         if (file.exists() && file.length() > 0L) {
-                                            sendStickerWithConfirm(file)
+                                            sendStickerWithConfirm(file, stickerMsg)
                                         }
                                     }
                                 },
                                 onSendBuiltinSticker = { builtinSticker ->
-                                    sendStickerWithConfirm(builtinSticker.file)
+                                    sendStickerWithConfirm(builtinSticker.file, null)
                                 },
                                 onSendCustomSticker = { customSticker ->
                                     val file = File(customSticker.filePath)
                                     if (file.exists() && file.length() > 0L) {
-                                        sendStickerWithConfirm(file)
+                                        sendStickerWithConfirm(file, null)
                                     }
                                 },
                                 onDeleteCustomSticker = { customSticker ->
@@ -4981,7 +4986,8 @@ fun ChatScreen(
                                 },
                                 onCreateSticker = {
                                     showStickerStudioDialog = true
-                                }
+                                },
+                                onStickerTabShown = { viewModel.fetchSyncedFavoriteStickers() }
                             )
                         }
                     }
@@ -6375,7 +6381,10 @@ fun ChatScreen(
     pendingStickerConfirmFile?.let { stickerFile ->
         // #267: preview the sticker before it goes out.
         AlertDialog(
-            onDismissRequest = { pendingStickerConfirmFile = null },
+            onDismissRequest = {
+                pendingStickerConfirmFile = null
+                pendingStickerSource = null
+            },
             containerColor = colors.elevatedBar,
             titleContentColor = colors.textPrimary,
             title = { Text(stringResource(R.string.sticker_confirm_title), fontWeight = FontWeight.SemiBold) },
@@ -6392,13 +6401,16 @@ fun ChatScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        val source = pendingStickerSource
                         pendingStickerConfirmFile = null
+                        pendingStickerSource = null
                         runWithOutboundGuard {
                             viewModel.sendSticker(
                                 chatJid,
                                 stickerFile,
                                 allowUnsavedColdStart = allowUnsavedColdStartFlag,
-                                quoted = replyTarget
+                                quoted = replyTarget,
+                                source = source
                             )
                             replyTarget = null
                         }
@@ -6408,7 +6420,10 @@ fun ChatScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingStickerConfirmFile = null }) {
+                TextButton(onClick = {
+                    pendingStickerConfirmFile = null
+                    pendingStickerSource = null
+                }) {
                     Text(stringResource(R.string.common_cancel), color = colors.textSecondary)
                 }
             }
