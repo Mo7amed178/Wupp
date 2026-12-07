@@ -360,6 +360,7 @@ import com.wa.beastclient.ui.components.AccountSwitcherSheet
 import com.wa.beastclient.ui.components.GitHubFeedbackDialog
 import com.wa.beastclient.ui.components.GitHubFeedbackType
 import com.wa.beastclient.ui.MainViewModel
+import com.wa.beastclient.ui.normalizeSenderJid
 import com.wa.beastclient.ui.TOP_CHAT_PREWARM_COUNT
 import com.wa.beastclient.ui.archivedThreadsFor
 import com.wa.beastclient.ui.components.ChatLongPressBehavior
@@ -555,6 +556,7 @@ fun HomeScreen(
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
     val allContacts by viewModel.allContacts.collectAsStateWithLifecycle()
     val unsavedGroupSenders by viewModel.groupsWithUnsavedLastSender.collectAsStateWithLifecycle()
+    val unsavedPrivateChats by viewModel.unsavedPrivateChats.collectAsStateWithLifecycle()
     val participantMeta by viewModel.participantMeta.collectAsStateWithLifecycle()
     val channels by viewModel.channels.collectAsStateWithLifecycle()
     val selectedChip by viewModel.selectedFilter.collectAsStateWithLifecycle()
@@ -1006,6 +1008,7 @@ fun HomeScreen(
     CompositionLocalProvider(
         LocalHomeWallpaperOn provides homeWallpaperOn,
         LocalUnsavedGroupSenders provides unsavedGroupSenders,
+        LocalUnsavedPrivateChats provides unsavedPrivateChats,
         LocalSelfChatIdentity provides selfChatIdentity
     ) {
     Scaffold(
@@ -4506,6 +4509,9 @@ internal data class ChatRowPreview(
     val text: String
 )
 
+/** Private chats with someone you haven't saved (see MainViewModel): their title gets "~ ". */
+internal val LocalUnsavedPrivateChats = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
 /** Groups whose last message came from someone you haven't saved (see MainViewModel). */
 internal val LocalUnsavedGroupSenders = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
 
@@ -4836,7 +4842,11 @@ internal fun ChatListRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isSelfChat) selfChatTitle(chat, selfChat) else chatListTitle(chat),
+                        text = if (isSelfChat) {
+                            selfChatTitle(chat, selfChat)
+                        } else {
+                            chatListTitle(chat, unsaved = normalizeSenderJid(chat.jid) in LocalUnsavedPrivateChats.current)
+                        },
                         color = colors.textPrimary,
                         fontWeight = when {
                             airyRows -> if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
@@ -9801,10 +9811,18 @@ internal fun selfChatTitle(chat: ChatEntity, self: SelfChatIdentity): String {
 internal fun selfChatTickStatus(status: String): String =
     if (com.wa.beastclient.data.db.WaDao.deliveryRank(status) >= 1) "READ" else status
 
-internal fun chatListTitle(chat: ChatEntity): String {
+/**
+ * [unsaved] puts WhatsApp's "~ " before the name of someone you haven't saved, as group
+ * previews already do. Never before a bare phone number, a group, or Meta AI.
+ */
+internal fun chatListTitle(chat: ChatEntity, unsaved: Boolean = false): String {
     val raw = chat.name.ifBlank { chat.jid.substringBefore("@") }
-    if (chat.isGroup || chat.jid.endsWith("@lid")) return raw
+    if (chat.isGroup) return raw
     val looksLikeNumber = raw.isNotEmpty() && raw.all { it.isDigit() || it == '+' || it == ' ' || it == '-' }
+    val markUnsaved = unsaved && !looksLikeNumber && raw.isNotBlank() &&
+        !com.wa.beastclient.core.service.MetaAiJids.isMetaAi(chat.jid, chat.name)
+    if (markUnsaved) return "~ $raw"
+    if (chat.jid.endsWith("@lid")) return raw
     if (!looksLikeNumber) return raw
     return com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver
         .formatIntlPhoneCompact(raw)
