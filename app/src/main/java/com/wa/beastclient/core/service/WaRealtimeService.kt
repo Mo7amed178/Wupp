@@ -5718,6 +5718,8 @@ class WaRealtimeService : Service() {
                     .addRemoteInput(remoteInput)
                     .setAllowGeneratedReplies(true)
                     .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+                    // Replies send in the background, so Android Auto and watches can use it.
+                    .setShowsUserInterface(false)
                     .build()
                 builder.addAction(replyAction)
             }
