@@ -109,6 +109,7 @@
     <string name="chat_doc_download">Download %1$s</string>
     <string name="chat_doc_no_viewer">No app found to open this file</string>
     <string name="chat_media_add_caption">Add a caption…</string>
+    <string name="chat_media_add_more">Add more</string>
     <string name="chat_attach_gallery">Gallery (Photo &amp; Video)</string>
     <string name="chat_attach_document">Document / File</string>
 

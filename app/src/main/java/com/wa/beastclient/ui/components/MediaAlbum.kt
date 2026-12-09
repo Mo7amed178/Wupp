@@ -4,15 +4,18 @@ import com.wa.beastclient.data.db.MessageEntity
 import kotlin.math.abs
 
 /**
- * Photos and videos sent together show as one album bubble, like WhatsApp: a 2×2 grid, with
- * "+N" on the last tile when there are more than four.
+ * Photos and videos sent together show as one album bubble, like WhatsApp: two stacked, three as
+ * one wide and two below, four or more as a 2×2 grid with "+N" on the last tile.
  *
  * WhatsApp links each item to its album (`albumParentId`). Items without that link (older
  * messages, or several photos sent one by one from Wupp) are grouped when the same person sent
  * them back to back, within a minute of each other.
  */
 internal object MediaAlbum {
-    /** WhatsApp groups four or more; two or three stay as separate bubbles. */
+    /** Items WhatsApp linked to one album show together from two on, like WhatsApp now does (#622). */
+    const val MIN_LINKED_ITEMS = 2
+
+    /** Items without a link only group from four on, so a few photos sent one by one stay apart. */
     const val MIN_ITEMS = 4
 
     /** Tiles drawn in the bubble; the rest are counted on the last tile as "+N". */
@@ -31,14 +34,21 @@ internal object MediaAlbum {
      */
     data class Run(val newestIndex: Int, val oldestIndex: Int, val items: List<MessageEntity>)
 
-    /** Only plain photos and videos join: no caption, reply, view once or deleted message. */
+    /**
+     * Only photos and videos join: no reply, view once or deleted message. A caption is fine on an
+     * item linked to its album (it shows under the album); without a link it keeps its own bubble.
+     */
     fun canJoin(m: MessageEntity): Boolean =
         (m.msgType == "IMAGE" || m.msgType == "VIDEO") &&
             !m.mimeType.equals("image/gif", ignoreCase = true) &&
             !m.isViewOnce &&
             !m.isDeletedBySender &&
-            m.body.isBlank() &&
+            (m.body.isBlank() || m.albumParentId.isNotBlank()) &&
             m.quotedId.isNullOrBlank()
+
+    /** The text shown under an album: its captions in the order sent, or blank when it has none. */
+    fun caption(items: List<MessageEntity>): String =
+        items.map { it.body.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
 
     fun sameAlbum(a: MessageEntity, b: MessageEntity): Boolean {
         if (!canJoin(a) || !canJoin(b)) return false
@@ -87,7 +97,8 @@ internal object MediaAlbum {
             i++
         }
         val size = newer.size + 1 + older.size
-        if (size < MIN_ITEMS) return null
+        val min = if (start.albumParentId.isNotBlank()) MIN_LINKED_ITEMS else MIN_ITEMS
+        if (size < min) return null
         // Oldest first: the far end of "older", back through this row, to the newest.
         val rows = older.reversed() + (index to start) + newer
         return Run(

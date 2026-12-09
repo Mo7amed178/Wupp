@@ -19,6 +19,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.wa.beastclient.core.service.BridgeStatus
 import com.wa.beastclient.core.service.WaRealtimeService
+import com.wa.beastclient.ui.components.OutboundAlbumSlot
 import com.wa.beastclient.core.update.AppReleaseInfo
 import com.wa.beastclient.core.update.UpdateUiState
 import com.wa.beastclient.core.update.WuppUpdater
@@ -2772,7 +2773,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         qualityMode: OutboundQualityMode,
         isViewOnce: Boolean,
         allowUnsavedColdStart: Boolean,
-        quoted: MessageEntity? = null
+        quoted: MessageEntity? = null,
+        album: OutboundAlbumSlot? = null
     ): Boolean {
         var ok = false
         WaRealtimeService.sendMediaMessage(
@@ -2787,7 +2789,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             durationSec = staged.durationSec,
             isViewOnce = isViewOnce,
             allowUnsavedColdStart = allowUnsavedColdStart,
-            forceDocument = plan.forceDocument
+            forceDocument = plan.forceDocument,
+            albumParentId = album?.parentId.orEmpty(),
+            albumImageCount = album?.imageCount ?: 0,
+            albumVideoCount = album?.videoCount ?: 0
         ).onSuccess {
             ok = true
         }.onFailure { err ->
@@ -2853,7 +2858,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Sends several staged items one after another so chat order matches selection order. */
+    /**
+     * Sends several staged items one after another so chat order matches selection order. Two or
+     * more photos and videos go out as one album, like WhatsApp, so they stay in one bubble with
+     * the caption under them (#622).
+     */
     fun sendStagedMediaBatch(
         chatJid: String,
         items: List<Pair<StagedOutboundMedia, String>>,
@@ -2863,9 +2872,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         quoted: MessageEntity? = null
     ) {
         viewModelScope.launch {
+            // Videos are converted first, so a video that has to go out as a file isn't counted
+            // in the album.
+            val plans = items.map { (staged, _) -> planOutboundSend(staged.file, staged.mimeType, staged.isVideo, isViewOnce) }
+            val slots = OutboundAlbumSlot.plan(
+                kinds = items.indices.map { i ->
+                    val plan = plans[i]
+                    when {
+                        plan == null || plan.forceDocument -> null
+                        items[i].first.isVideo -> OutboundAlbumSlot.Kind.VIDEO
+                        plan.mimeType.startsWith("image/", ignoreCase = true) &&
+                            !plan.mimeType.equals("image/gif", ignoreCase = true) -> OutboundAlbumSlot.Kind.IMAGE
+                        else -> null
+                    }
+                },
+                // A reply or view once can't be part of an album.
+                enabled = !isViewOnce && quoted == null,
+                newId = { com.wa.beastclient.core.service.MessageOutbox.newMessageId() }
+            )
             for ((index, item) in items.withIndex()) {
                 val (staged, caption) = item
-                sendStagedMediaNow(chatJid, staged, caption, qualityMode, isViewOnce, allowUnsavedColdStart, if (index == 0) quoted else null)
+                val plan = plans[index] ?: continue
+                if (sendPlanned(
+                        chatJid, staged, plan, caption, qualityMode, isViewOnce, allowUnsavedColdStart,
+                        if (index == 0) quoted else null,
+                        slots[index]
+                    )
+                ) {
+                    deleteReplacedOriginal(plan)
+                }
             }
         }
     }

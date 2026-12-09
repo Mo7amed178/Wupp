@@ -80,6 +80,20 @@ class MessageOutboxTest {
                 soundPath = "/data/media/sticker_sound_1.ogg",
                 soundMimeType = "audio/ogg; codecs=opus",
                 soundDurationSec = 4
+            ),
+            // The first item of an album (#622) keeps its album id and counts.
+            OutboxSend.Media(
+                chatJid = "123@s.whatsapp.net",
+                filePath = "/data/media/c.jpg",
+                mimeType = "image/jpeg",
+                caption = "beautiful",
+                wireMode = "standard",
+                isVoiceNote = false,
+                durationSec = 0,
+                waveformCsv = "",
+                albumParentId = "3EB0ALBUM",
+                albumImageCount = 2,
+                albumVideoCount = 1
             )
         )
         for (send in sends) {

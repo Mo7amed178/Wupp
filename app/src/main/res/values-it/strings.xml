@@ -108,6 +108,7 @@
     <string name="chat_doc_download">Scarica %1$s</string>
     <string name="chat_doc_no_viewer">Nessuna app trovata per aprire questo file</string>
     <string name="chat_media_add_caption">Aggiungi una didascalia…</string>
+    <string name="chat_media_add_more">Aggiungi altro</string>
     <string name="chat_attach_gallery">Galleria (foto e video)</string>
     <string name="chat_attach_document">Documento / file</string>
 

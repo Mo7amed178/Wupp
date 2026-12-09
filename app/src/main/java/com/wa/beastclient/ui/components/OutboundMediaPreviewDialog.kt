@@ -126,18 +126,30 @@ fun OutboundMediaPreviewDialog(
     initialCaption: String,
     initialQualityMode: OutboundQualityMode,
     onDismiss: () -> Unit,
-    onSendBatch: (items: List<Pair<StagedOutboundMedia, String>>, qualityMode: OutboundQualityMode, isViewOnce: Boolean) -> Unit
+    onSendBatch: (items: List<Pair<StagedOutboundMedia, String>>, qualityMode: OutboundQualityMode, isViewOnce: Boolean) -> Unit,
+    /** Opens the camera again to add more photos or videos; they come back as new [stagedItems]. */
+    onAddMore: (() -> Unit)? = null
 ) {
     if (stagedItems.isEmpty()) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isRendering by remember { mutableStateOf(false) }
 
-    val activeItems = remember(stagedItems) { stagedItems.toMutableStateList() }
-    var selectedIndex by remember(stagedItems) { mutableIntStateOf(0) }
+    val activeItems = remember { stagedItems.toMutableStateList() }
+    var selectedIndex by remember { mutableIntStateOf(0) }
+    // Items added later (the add-more button) join the ones already here, keeping their
+    // captions and edits, and the first new one is shown.
+    val seenPaths = remember { stagedItems.map { it.file.absolutePath }.toMutableSet() }
+    LaunchedEffect(stagedItems) {
+        val added = stagedItems.filter { seenPaths.add(it.file.absolutePath) }
+        if (added.isNotEmpty()) {
+            activeItems.addAll(added)
+            selectedIndex = activeItems.size - added.size
+        }
+    }
     val safeIndex = selectedIndex.coerceIn(0, (activeItems.size - 1).coerceAtLeast(0))
     val staged = activeItems.getOrElse(safeIndex) { stagedItems.first() }
-    val captionsByPath = remember(stagedItems) {
+    val captionsByPath = remember {
         mutableStateMapOf<String, String>().apply {
             if (stagedItems.isNotEmpty() && initialCaption.isNotBlank()) {
                 put(stagedItems.first().file.absolutePath, initialCaption)
@@ -145,8 +157,8 @@ fun OutboundMediaPreviewDialog(
         }
     }
     val caption = captionsByPath[staged.file.absolutePath].orEmpty()
-    var isViewOnce by remember(stagedItems) { mutableStateOf(false) }
-    var qualityMode by remember(stagedItems) {
+    var isViewOnce by remember { mutableStateOf(false) }
+    var qualityMode by remember {
         mutableStateOf(
             if (staged.isVideo && initialQualityMode == OutboundQualityMode.ORIGINAL) {
                 OutboundQualityMode.HD
@@ -297,7 +309,7 @@ fun OutboundMediaPreviewDialog(
 
     // #348: crop happens in its own step. Any drawing, text or filter is baked in first, and the
     // cropped copy replaces this item (its caption moves with it).
-    var cropSourceFile by remember(stagedItems) { mutableStateOf<File?>(null) }
+    var cropSourceFile by remember { mutableStateOf<File?>(null) }
     val openCropEditor: () -> Unit = {
         if (!isRendering && !staged.isVideo) {
             scope.launch {
@@ -743,9 +755,18 @@ fun OutboundMediaPreviewDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Collections,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.42f),
-                        modifier = Modifier.size(20.dp)
+                        contentDescription = if (onAddMore != null) stringResource(R.string.chat_media_add_more) else null,
+                        tint = Color.White.copy(alpha = if (onAddMore != null) 0.85f else 0.42f),
+                        modifier = Modifier
+                            .then(
+                                if (onAddMore != null) {
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onAddMore)
+                                        .padding(4.dp)
+                                } else Modifier
+                            )
+                            .size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Box(
