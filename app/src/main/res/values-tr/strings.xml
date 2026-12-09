@@ -96,6 +96,7 @@
     <string name="chat_doc_download">%1$s indir</string>
     <string name="chat_doc_no_viewer">Bu dosyayı açacak uygulama bulunamadı</string>
     <string name="chat_media_add_caption">Açıklama ekle…</string>
+    <string name="chat_media_add_more">Daha fazla ekle</string>
     <string name="chat_attach_gallery">Galeri (Fotoğraf ve Video)</string>
     <string name="chat_attach_document">Belge / Dosya</string>
 

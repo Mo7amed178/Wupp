@@ -425,8 +425,15 @@ object Whatsbridge {
 
     /** Size and preview for the next send of [filePath]. Older native builds don't have it; callers catch that. */
     @JvmStatic
-    fun setOutboundMediaMeta(filePath: String, width: Int, height: Int, thumbnailPath: String) =
-        nativeSetOutboundMediaMeta(filePath, width, height, thumbnailPath)
+    fun setOutboundMediaMeta(
+        filePath: String,
+        width: Int,
+        height: Int,
+        thumbnailPath: String,
+        albumParentId: String = "",
+        albumImageCount: Int = 0,
+        albumVideoCount: Int = 0
+    ) = nativeSetOutboundMediaMeta(filePath, width, height, thumbnailPath, albumParentId, albumImageCount, albumVideoCount)
 
     /** Audio clip attached to the next send of [stickerPath]. Consumed once by the bridge. */
     @JvmStatic
@@ -722,7 +729,15 @@ object Whatsbridge {
     private external fun nativeFetchNewsletterMessages(nlJid: String)
     private external fun nativeFetchGroupLockState(groupJid: String): Boolean
     private external fun nativeGetGroupInfoJson(groupJid: String): String?
-    private external fun nativeSetOutboundMediaMeta(filePath: String, width: Int, height: Int, thumbnailPath: String)
+    private external fun nativeSetOutboundMediaMeta(
+        filePath: String,
+        width: Int,
+        height: Int,
+        thumbnailPath: String,
+        albumParentId: String,
+        albumImageCount: Int,
+        albumVideoCount: Int
+    )
     private external fun nativeSetOutboundStickerSound(stickerPath: String, audioPath: String, audioMime: String, durationSec: Int)
     private external fun nativePostStatus(
         kind: String,

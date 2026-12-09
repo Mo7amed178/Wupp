@@ -1626,9 +1626,13 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSetOutbo
     width: jint,
     height: jint,
     thumbnail_path: JString<'a>,
+    album_parent_id: JString<'a>,
+    album_image_count: jint,
+    album_video_count: jint,
 ) {
     let fp = jstr(&mut env, &file_path);
     let tp = jstr(&mut env, &thumbnail_path);
+    let album = jstr(&mut env, &album_parent_id);
     if fp.is_empty() {
         return;
     }
@@ -1644,6 +1648,9 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSetOutbo
             width: width.max(0) as u32,
             height: height.max(0) as u32,
             jpeg_thumbnail: thumb,
+            album_parent_id: album,
+            album_image_count: album_image_count.max(0) as u32,
+            album_video_count: album_video_count.max(0) as u32,
         },
     );
 }

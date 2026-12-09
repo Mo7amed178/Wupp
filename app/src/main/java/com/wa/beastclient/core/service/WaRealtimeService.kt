@@ -7585,7 +7585,11 @@ class WaRealtimeService : Service() {
             /** Attached audio clip for an outbound sound sticker (#403). */
             soundPath: String = "",
             soundMimeType: String = "",
-            soundDurationSec: Int = 0
+            soundDurationSec: Int = 0,
+            /** Photos and videos sent together (#622): see [OutboxSend.Media.albumParentId]. */
+            albumParentId: String = "",
+            albumImageCount: Int = 0,
+            albumVideoCount: Int = 0
         ): Result<MessageEntity> = withContext(Dispatchers.IO) {
             runCatching {
                 val dao = WaUiDatabase.getInstance(context).waDao()
@@ -7675,6 +7679,9 @@ class WaRealtimeService : Service() {
                     null
                 }
 
+                // Only a plain photo or video joins an album; anything that went out another way
+                // (a document, view once) stays on its own.
+                val albumLink = if (!voActive && (msgType == "IMAGE" || msgType == "VIDEO")) albumParentId else ""
                 val entity = MessageEntity(
                     id = MessageOutbox.newMessageId(),
                     chatJid = effectiveChatJid,
@@ -7697,7 +7704,8 @@ class WaRealtimeService : Service() {
                     quotedBody = quoted?.body?.ifBlank { WaDao.previewTextFor(quoted) },
                     quotedType = quoted?.msgType.orEmpty(),
                     isForwarded = forwardingScore >= 0,
-                    forwardingScore = forwardingScore.coerceAtLeast(0)
+                    forwardingScore = forwardingScore.coerceAtLeast(0),
+                    albumParentId = albumLink
                 )
                 if (effectiveSoundPath.isNotBlank()) {
                     rememberStickerSoundPath(entity.id, effectiveSoundPath)
@@ -7725,7 +7733,10 @@ class WaRealtimeService : Service() {
                         reuseMediaFromId = if (voActive || effectiveSoundPath.isNotBlank()) "" else reuseMediaFromId,
                         soundPath = effectiveSoundPath,
                         soundMimeType = effectiveSoundMime,
-                        soundDurationSec = effectiveStickerSoundDuration
+                        soundDurationSec = effectiveStickerSoundDuration,
+                        albumParentId = albumLink,
+                        albumImageCount = if (albumLink.isNotBlank()) albumImageCount else 0,
+                        albumVideoCount = if (albumLink.isNotBlank()) albumVideoCount else 0
                     )
                 )
                 if (isVoiceNote) {

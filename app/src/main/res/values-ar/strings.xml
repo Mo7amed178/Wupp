@@ -103,6 +103,7 @@
     <string name="chat_doc_download">تنزيل %1$s</string>
     <string name="chat_doc_no_viewer">لا يوجد تطبيق لفتح هذا الملف</string>
     <string name="chat_media_add_caption">أضف تعليقًا…</string>
+    <string name="chat_media_add_more">إضافة المزيد</string>
     <string name="chat_attach_gallery">المعرض (صور وفيديو)</string>
     <string name="chat_attach_document">مستند / ملف</string>
     <string name="reaction_dialog_title">رموز التفاعل السريع</string>

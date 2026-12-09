@@ -1380,6 +1380,8 @@ fun ChatScreen(
     var activeStickerActionMsg by remember { mutableStateOf<MessageEntity?>(null) }
     var pdfViewerTarget by remember { mutableStateOf<Pair<File, String>?>(null) }
     var pendingOutboundPreviews by remember { mutableStateOf<List<StagedOutboundMedia>>(emptyList()) }
+    // The camera was opened from the preview to add more items to it.
+    var addingToPreview by remember { mutableStateOf(false) }
     var showProfilePhotoLightbox by remember { mutableStateOf(false) }
     var participantAvatarTarget by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
     var participantPopupTarget by remember { mutableStateOf<ParticipantPopupTarget?>(null) }
@@ -1573,6 +1575,21 @@ fun ChatScreen(
     // Camera (#294): tap for a photo, hold the camera button or tile for a video. Wupp's own camera
     // opens unless it's turned off in Settings. Results go to the usual preview (editor, caption, HD).
     val chatCamera = com.wa.beastclient.ui.camera.rememberWuppCameraLauncher(allowVideo = true, maxPickItems = 10) { media ->
+        // Opened from the preview's add-more button: what was taken or picked joins the photos
+        // already in the preview, to go out together.
+        if (addingToPreview && pendingOutboundPreviews.isNotEmpty()) {
+            addingToPreview = false
+            if (media.isNotEmpty()) {
+                scope.launch {
+                    val more = media.mapNotNull { viewModel.stageMediaForPreview(it.uri, it.mimeType) }
+                    if (more.isNotEmpty() && pendingOutboundPreviews.isNotEmpty()) {
+                        pendingOutboundPreviews = pendingOutboundPreviews + more
+                    }
+                }
+            }
+            return@rememberWuppCameraLauncher
+        }
+        addingToPreview = false
         if (media.size == 1) {
             handlePickedAttachment(media.first().uri, media.first().mimeType)
         } else if (media.isNotEmpty()) {
@@ -5984,6 +6001,11 @@ fun ChatScreen(
                 OutlinedTextField(
                     value = newBody,
                     onValueChange = { newBody = it },
+                    // Lines up like the message box: the chat's direction, or from the text itself
+                    // (Arabic, Hebrew... right to left) on Auto (#624).
+                    textStyle = androidx.compose.material3.LocalTextStyle.current.copy(
+                        textDirection = editTextDirection(chatTextDirection)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -6410,9 +6432,17 @@ fun ChatScreen(
             recipientLabel = recipientLabel,
             initialCaption = draftValue.text.trim(),
             initialQualityMode = qualityMode,
-            onDismiss = { pendingOutboundPreviews = emptyList() },
+            onDismiss = {
+                pendingOutboundPreviews = emptyList()
+                addingToPreview = false
+            },
+            onAddMore = {
+                addingToPreview = true
+                chatCamera.open(startWithVideo = false)
+            },
             onSendBatch = { items, chosenQuality, isViewOnce ->
                 pendingOutboundPreviews = emptyList()
+                addingToPreview = false
                 qualityMode = chosenQuality
                 runWithOutboundGuard {
                     scrollToBottomPending = true
@@ -6994,8 +7024,9 @@ internal fun MessageBubbleRow(
         !msg.isDeletedBySender
     // A photo/video with nothing else in the bubble (no caption, reply or group sender name).
     // It is drawn without a frame: no outline, and its corners follow the bubble.
+    val albumCaption = remember(album) { MediaAlbum.caption(album) }
     val isBareMedia = isMediaCard && !isChannel &&
-        msg.body.isBlank() &&
+        (if (album.isNotEmpty()) albumCaption.isBlank() else msg.body.isBlank()) &&
         msg.quotedId.isNullOrBlank() &&
         !(isGroup && !effectiveOutgoing && showSenderHeader)
     // One to three emoji and nothing else: drawn big with no bubble behind them, like WhatsApp.
@@ -7795,17 +7826,29 @@ internal fun MessageBubbleRow(
 
                     // Photo / Video / GIF (auto-download images/GIFs; videos stay tap-to-download)
                     album.isNotEmpty() -> {
-                        MediaAlbumGrid(
-                            items = album,
-                            newest = msg,
-                            isSelectionMode = isSelectionMode,
-                            isItemDownloading = isAlbumItemDownloading,
-                            onOpenItem = onOpenAlbumItem,
-                            onDownloadItem = onDownloadAlbumItem,
-                            onOpenAlbum = onOpenAlbum,
-                            onToggleSelect = onToggleSelect,
-                            onLongPress = onLongPressAlbum
-                        )
+                        Column {
+                            MediaAlbumGrid(
+                                items = album,
+                                newest = msg,
+                                isSelectionMode = isSelectionMode,
+                                isItemDownloading = isAlbumItemDownloading,
+                                onOpenItem = onOpenAlbumItem,
+                                onDownloadItem = onDownloadAlbumItem,
+                                onOpenAlbum = onOpenAlbum,
+                                onToggleSelect = onToggleSelect,
+                                onLongPress = onLongPressAlbum,
+                                showTime = albumCaption.isBlank()
+                            )
+                            // The caption goes under the whole album, with the time, like WhatsApp (#622).
+                            if (albumCaption.isNotBlank()) {
+                                Box(modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)) {
+                                    InlineTimestampMessage(
+                                        msg = msg.copy(body = albumCaption),
+                                        mentionDisplayResolver = mentionDisplayResolver
+                                    )
+                                }
+                            }
+                        }
                     }
                     msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF" -> {
                         val localFile = remember(msg.localMediaPath) {
@@ -10438,7 +10481,8 @@ private fun MediaAlbumGrid(
     onDownloadItem: (MessageEntity, Boolean) -> Unit,
     onOpenAlbum: () -> Unit,
     onToggleSelect: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    showTime: Boolean = true
 ) {
     val showSeconds = LocalWuppShowSeconds.current
     val use24Hour = LocalWuppUse24Hour.current
@@ -10449,19 +10493,29 @@ private fun MediaAlbumGrid(
     val cornerRadius = (LocalWuppBubbleRadiusDp.current.toFloat() - 3f).coerceAtLeast(4f).dp
     val shown = items.take(MediaAlbum.GRID_TILES)
     val extra = MediaAlbum.hiddenCount(items.size)
+    // Rows of tiles, keeping the album square: two stacked, three as one wide and two below,
+    // four or more as a 2×2 grid.
+    val rows = when (shown.size) {
+        2 -> shown.map { listOf(it) }
+        3 -> listOf(shown.take(1), shown.drop(1))
+        else -> shown.chunked(2)
+    }
     Box(
         modifier = Modifier
             .width(gridWidth)
             .clip(RoundedCornerShape(cornerRadius))
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            shown.chunked(2).forEachIndexed { rowIdx, row ->
+            var tileIdx = 0
+            rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEachIndexed { colIdx, item ->
-                        val isPlusTile = extra > 0 && rowIdx * 2 + colIdx == MediaAlbum.GRID_TILES - 1
+                    row.forEach { item ->
+                        val isPlusTile = extra > 0 && tileIdx == MediaAlbum.GRID_TILES - 1
+                        tileIdx++
                         MediaAlbumTile(
                             item = item,
                             size = tileSize,
+                            modifier = Modifier.size(if (row.size == 1) gridWidth else tileSize, tileSize),
                             plusCount = if (isPlusTile) extra else 0,
                             isDownloading = isItemDownloading(item.id),
                             onClick = {
@@ -10479,8 +10533,8 @@ private fun MediaAlbumGrid(
                 }
             }
         }
-        // The time of the newest item, over the last tile.
-        Box(
+        // The time of the newest item, over the last tile (under the caption when there is one).
+        if (showTime) Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 8.dp, bottom = 6.dp)
@@ -10720,3 +10774,11 @@ private data class PendingStickerConfirm(
     val soundDurationSec: Int = 0,
     val source: MessageEntity? = null
 )
+
+/** How the edit window lines up text for the chat's direction; Auto follows the text itself. */
+internal fun editTextDirection(mode: com.wa.beastclient.domain.stealth.ChatTextDirection): TextDirection =
+    when (mode) {
+        com.wa.beastclient.domain.stealth.ChatTextDirection.RTL -> TextDirection.Rtl
+        com.wa.beastclient.domain.stealth.ChatTextDirection.LTR -> TextDirection.Ltr
+        else -> TextDirection.Content
+    }

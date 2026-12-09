@@ -98,7 +98,12 @@ sealed class OutboxSend {
         /** Sound clip attached to an outbound sticker (#403); blank for silent stickers / other media. */
         val soundPath: String = "",
         val soundMimeType: String = "",
-        val soundDurationSec: Int = 0
+        val soundDurationSec: Int = 0,
+        /** Photos and videos sent together (#622): their album's id, or blank. */
+        val albumParentId: String = "",
+        /** On the album's first item only: how many photos and videos it has, so it opens the album. */
+        val albumImageCount: Int = 0,
+        val albumVideoCount: Int = 0
     ) : OutboxSend() {
         override val kind = KIND_MEDIA
     }
@@ -146,6 +151,9 @@ sealed class OutboxSend {
                 put("soundPath", s.soundPath)
                 put("soundMimeType", s.soundMimeType)
                 put("soundDurationSec", s.soundDurationSec)
+                put("albumParentId", s.albumParentId)
+                put("albumImageCount", s.albumImageCount)
+                put("albumVideoCount", s.albumVideoCount)
             }
         }
     }.toString()
@@ -215,7 +223,10 @@ sealed class OutboxSend {
                     reuseMediaFromId = o.optString("reuseMediaFromId"),
                     soundPath = o.optString("soundPath"),
                     soundMimeType = o.optString("soundMimeType"),
-                    soundDurationSec = o.optInt("soundDurationSec")
+                    soundDurationSec = o.optInt("soundDurationSec"),
+                    albumParentId = o.optString("albumParentId"),
+                    albumImageCount = o.optInt("albumImageCount"),
+                    albumVideoCount = o.optInt("albumVideoCount")
                 )
                 else -> null
             }
@@ -440,10 +451,18 @@ object MessageOutbox {
                 check(File(send.filePath).let { it.exists() && it.length() > 0L }) {
                     "media file is gone: ${send.filePath}"
                 }
-                if (send.width > 0 || send.thumbnailPath.isNotBlank()) {
+                if (send.width > 0 || send.thumbnailPath.isNotBlank() || send.albumParentId.isNotBlank()) {
                     // Used once, by the send right after it.
                     runCatching {
-                        Whatsbridge.setOutboundMediaMeta(send.filePath, send.width, send.height, send.thumbnailPath)
+                        Whatsbridge.setOutboundMediaMeta(
+                            send.filePath,
+                            send.width,
+                            send.height,
+                            send.thumbnailPath,
+                            send.albumParentId,
+                            send.albumImageCount,
+                            send.albumVideoCount
+                        )
                     }
                 }
                 if (send.soundPath.isNotBlank() && File(send.soundPath).let { it.exists() && it.length() > 0L }) {

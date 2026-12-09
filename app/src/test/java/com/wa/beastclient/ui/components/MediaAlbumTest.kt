@@ -49,9 +49,27 @@ class MediaAlbumTest {
     }
 
     @Test
-    fun twoOrThreeStaySeparate() {
-        val items = listOf(photo("1", 0, "A"), photo("2", 1, "A"), photo("3", 2, "A"))
+    fun twoOrThreeLinkedItemsMakeAnAlbum() {
+        val two = listOf(photo("1", 0, "A"), photo("2", 1, "A"))
+        assertEquals(listOf("1", "2"), runAt(0, two)!!.items.map { it.id })
+        val three = listOf(photo("1", 0, "A"), photo("2", 1, "A"), photo("3", 2, "A"))
+        assertEquals(3, runAt(1, three)!!.items.size)
+    }
+
+    @Test
+    fun twoOrThreeWithoutALinkStaySeparate() {
+        val items = listOf(photo("1", 0), photo("2", 1), photo("3", 2))
         assertNull(runAt(0, items))
+    }
+
+    @Test
+    fun aCaptionedAlbumStaysTogetherWithTheCaptionUnderIt() {
+        // #622: two photos with "beautiful" on the first.
+        val items = listOf(photo("1", 0, "A", caption = "beautiful"), photo("2", 1, "A"))
+        val run = runAt(0, items)!!
+        assertEquals(listOf("1", "2"), run.items.map { it.id })
+        assertEquals("beautiful", MediaAlbum.caption(run.items))
+        assertEquals("", MediaAlbum.caption(listOf(photo("3", 2, "A"))))
     }
 
     @Test
@@ -64,20 +82,22 @@ class MediaAlbumTest {
     }
 
     @Test
-    fun aCaptionOtherSenderOrOtherAlbumBreaksTheRun() {
+    fun aCaptionWithoutALinkOtherSenderOrOtherAlbumBreaksTheRun() {
         val items = listOf(
             photo("1", 0, "A"),
-            photo("2", 1, "A"),
-            photo("3", 2, "B"),
-            photo("4", 3, "B"),
-            photo("5", 4, "B"),
-            photo("6", 5, "B", caption = "look"),
-            photo("7", 6, "B", sender = "b@s.whatsapp.net")
+            photo("2", 1, "B"),
+            photo("3", 2, "B", sender = "b@s.whatsapp.net"),
+            photo("4", 3),
+            photo("5", 4),
+            photo("6", 5),
+            photo("7", 6, caption = "look"),
+            photo("8", 7)
         )
-        // Rows newest first: 7=0, 6=1, 5=2, 4=3, 3=4, 2=5, 1=6
-        assertNull(runAt(6, items)) // album A has only 2
-        assertNull(runAt(3, items)) // album B has 3 plain items: 3, 4, 5
-        assertNull(runAt(1, items)) // the captioned photo stands alone
+        // Rows newest first: 8=0, 7=1, 6=2, 5=3, 4=4, 3=5, 2=6, 1=7
+        assertNull(runAt(7, items)) // album A has 1
+        assertNull(runAt(6, items)) // album B's other item is from someone else
+        assertNull(runAt(3, items)) // 4, 5, 6 without a link: only 3
+        assertNull(runAt(1, items)) // the captioned photo without a link stands alone
     }
 
     @Test

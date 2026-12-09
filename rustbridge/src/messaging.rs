@@ -47,6 +47,43 @@ fn bot_edit_kind(info: &MessageInfo) -> &'static str {
 
 /// True for a message someone sent you through their broadcast list (not status updates,
 /// and not your own list messages, which stay with the list).
+/// The message that opens an album: how many photos and videos will follow.
+fn album_message(images: u32, videos: u32) -> wa::Message {
+    let mut album = wa::message::AlbumMessage::default();
+    album.expected_image_count = Some(images);
+    album.expected_video_count = Some(videos);
+    let mut msg = wa::Message::default();
+    msg.album_message = MessageField::some(album);
+    msg
+}
+
+/// The key of the album a photo or video belongs to, when it was sent as part of one.
+fn album_parent_key(to: &Jid, meta: Option<&OutboundMediaMeta>, media_type: MediaType) -> Option<wa::MessageKey> {
+    let parent = meta.map(|m| m.album_parent_id.as_str()).filter(|id| !id.is_empty())?;
+    if !matches!(media_type, MediaType::Image | MediaType::Video) {
+        return None;
+    }
+    let mut key = wa::MessageKey::default();
+    key.remote_jid = Some(to.to_string());
+    key.from_me = Some(true);
+    key.id = Some(parent.to_string());
+    Some(key)
+}
+
+/// The business name a sender's message carries, or "" for a regular account or your own message.
+fn verified_business_name(info: &MessageInfo) -> String {
+    if info.source.is_from_me {
+        return String::new();
+    }
+    info.verified_name
+        .as_ref()
+        .and_then(|v| v.name.as_deref())
+        .map(str::trim)
+        .filter(|n| n.chars().any(|c| c.is_alphanumeric()))
+        .unwrap_or_default()
+        .to_string()
+}
+
 fn is_received_broadcast_list(chat: &Jid, is_from_me: bool) -> bool {
     !is_from_me && chat.is_broadcast_list() && !chat.is_status_broadcast()
 }
@@ -112,8 +149,13 @@ pub async fn normalize_message(
     let msg_id = info.id.to_string();
     let is_status = info.is_status_stanza || info.source.chat.is_status_broadcast();
 
+    // A business's own name comes in its verified-name certificate, not its push name, which
+    // businesses often leave empty. WhatsApp shows that name instead of the number.
+    let business_name = verified_business_name(info);
     let mut effective_sender_name = if info.push_name.chars().any(|c| c.is_alphanumeric()) {
         info.push_name.trim().to_string()
+    } else if !info.source.is_from_me {
+        business_name.clone()
     } else {
         String::new()
     };
@@ -143,7 +185,12 @@ pub async fn normalize_message(
             };
             if !pn.is_empty() || !lid.is_empty() {
                 let key = if !pn.is_empty() { pn } else { lid };
-                let _ = upsert_contact_meta(&shared, key, lid, "", &effective_sender_name, "").await;
+                let push = if business_name.is_empty() || effective_sender_name != business_name {
+                    effective_sender_name.as_str()
+                } else {
+                    ""
+                };
+                let _ = upsert_contact_meta(&shared, key, lid, "", push, &business_name).await;
             }
         } else if !info.source.is_from_me
             && (!sender_jid.is_empty() || !alt_sender_jid.is_empty())
@@ -2358,6 +2405,11 @@ pub struct OutboundMediaMeta {
     pub width: u32,
     pub height: u32,
     pub jpeg_thumbnail: Vec<u8>,
+    /// Photos and videos sent together: the id of the album they belong to, or "".
+    pub album_parent_id: String,
+    /// Set on the album's first item only, which sends the album message itself before it.
+    pub album_image_count: u32,
+    pub album_video_count: u32,
 }
 
 fn outbound_media_meta() -> &'static std::sync::Mutex<std::collections::HashMap<String, OutboundMediaMeta>> {
@@ -2711,6 +2763,8 @@ pub async fn send_media_message(
         wrapper
     } else if sticker_sound_copy.is_some() || sent_sticker_sound.is_some() {
         wrap_sound_sticker(message)
+    } else if let Some(parent_key) = album_parent_key(&to, media_meta.as_ref(), media_type) {
+        whatsapp_rust::wacore::proto_helpers::wrap_as_album_child(message, parent_key)
     } else {
         message
     };
@@ -2720,6 +2774,22 @@ pub async fn send_media_message(
     let mut opts = base_opts;
     if eph_secs > 0 {
         opts = opts.with_ephemeral_expiration(eph_secs);
+    }
+
+    // The album's first item sends the album message first, so WhatsApp knows how many items to
+    // wait for and shows them in one bubble (#622). A retry sends it again with the same id,
+    // which WhatsApp treats as the same message.
+    if let Some(meta) = media_meta.as_ref().filter(|m| {
+        !is_view_once_out && !m.album_parent_id.is_empty() && m.album_image_count + m.album_video_count > 0
+    }) {
+        let mut album_opts = with_chosen_message_id(SendOptions::default(), &meta.album_parent_id)?;
+        if eph_secs > 0 {
+            album_opts = album_opts.with_ephemeral_expiration(eph_secs);
+        }
+        client
+            .send(SendRequest::new(&to, album_message(meta.album_image_count, meta.album_video_count)).with_options(album_opts))
+            .await
+            .map_err(|e| format!("send album failed: {e}"))?;
     }
 
     let result = client
@@ -3496,6 +3566,48 @@ mod tests {
         assert!(!is_received_broadcast_list(&person, false));
         let group: Jid = "120363000000000000@g.us".parse().unwrap();
         assert!(!is_received_broadcast_list(&group, false));
+    }
+
+    #[test]
+    fn album_items_point_at_their_album() {
+        let to: Jid = "966500000000@s.whatsapp.net".parse().unwrap();
+        let meta = OutboundMediaMeta {
+            width: 0,
+            height: 0,
+            jpeg_thumbnail: Vec::new(),
+            album_parent_id: "3EB0ALBUM".into(),
+            album_image_count: 2,
+            album_video_count: 0,
+        };
+        let key = album_parent_key(&to, Some(&meta), MediaType::Image).expect("photo joins");
+        assert_eq!(key.id.as_deref(), Some("3EB0ALBUM"));
+        assert_eq!(key.from_me, Some(true));
+        assert_eq!(key.remote_jid.as_deref(), Some("966500000000@s.whatsapp.net"));
+        assert!(album_parent_key(&to, Some(&meta), MediaType::Document).is_none());
+        assert!(album_parent_key(&to, None, MediaType::Image).is_none());
+
+        let album = album_message(2, 1);
+        let a = album.album_message.as_option().unwrap();
+        assert_eq!((a.expected_image_count, a.expected_video_count), (Some(2), Some(1)));
+        // What the app reads back from an album item.
+        let child = whatsapp_rust::wacore::proto_helpers::wrap_as_album_child(wa::Message::default(), key);
+        assert_eq!(extract_album_parent_id(&child), "3EB0ALBUM");
+    }
+
+    #[test]
+    fn business_name_comes_from_the_verified_name() {
+        let mut info = MessageInfo::default();
+        assert_eq!(verified_business_name(&info), "");
+        info.verified_name = Some(Box::new(whatsapp_rust::wacore::stanza::business::VerifiedName {
+            name: Some(" Fictitious Biz ".into()),
+            serial: None,
+            issuer: None,
+            certificate: None,
+        }));
+        assert_eq!(verified_business_name(&info), "Fictitious Biz");
+        // Your own messages never name the chat after you.
+        info.source.is_from_me = true;
+        assert_eq!(verified_business_name(&info), "");
     }
 
     fn labelled_text(label: Option<&str>, ts: Option<i64>) -> wa::Message {
